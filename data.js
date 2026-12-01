@@ -276,7 +276,7 @@ window.DX_TASKS.push(
       { dev: 'HQ-SRV', cmd: 'ss -tlnp | grep {{SSH_PORT}}', expect: 'sshd слушает {{SSH_PORT}}' }
     ],
     report: [{ req: 'SSH', cmd: 'ss -tlnp | grep sshd\nssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}' }],
-    pitfall: 'Port дописывают в конец файла, а выше уже есть закомментированная строка Port 22 — обычно работает, но если в конфиге есть второй активный Port, sshd слушает оба. Опаснее всего рестарт sshd с опечаткой: теряешь удалённый доступ посреди экзамена.'
+    pitfall: 'Port дописывают в конец файла, а выше уже есть закомментированная строка Port 22 — обычно работает, но если в конфиге есть второй активный Port, sshd слушает оба. Опаснее всего рестарт sshd с опечаткой: теряешь удалённый доступ посреди экзамена: на Proxmox перед systemctl restart sshd делай снапшот ВМ.'
   },
   {
     module: 1, num: 6, title: 'GRE-туннель HQ-RTR ↔ BR-RTR', devices: RTRS, time: '7 мин',
@@ -523,7 +523,7 @@ timedatectl set-timezone {{TZ}}`
   --realm={{REALM}} --domain={{NETBIOS}} \\
   --adminpass='{{PASS}}' --dns-backend=SAMBA_INTERNAL \\
   --server-role=dc --use-rfc2307`,
-        note: 'Ключ --interactive можно не ставить: тогда провизионер спросит то же самое по шагам. На вопросы жмём Enter, оставляя значения по умолчанию. Пароль Administrator потом меняют на заданный в условии.'
+        note: 'Ключ --interactive можно не ставить: тогда провизионер спросит то же самое по шагам. На вопросы жмём Enter, оставляя значения по умолчанию. Провизионирование необратимо без удаления /var/lib/samba — сначала снапшот. Пароль Administrator потом меняют на заданный в условии.'
       },
       {
         dev: 'BR-SRV', text: 'DNS — на самого себя',
@@ -1117,7 +1117,7 @@ service iptables save`,
       { dev: 'HQ-CLI', cmd: 'ssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}', expect: 'SSH проходит' }
     ],
     report: [{ req: 'МСЭ', cmd: 'iptables -L -n -v\niptables -t nat -L -n -v' }],
-    pitfall: 'Самая частая потеря баллов: поставили DROP и всё сломали, а времени на восстановление нет. Также забывают -p gre и -p ospf — тогда туннель и соседство падают ровно в момент включения экрана.'
+    pitfall: 'Самая частая потеря баллов: поставили DROP и всё сломали, а времени на восстановление нет. Также забывают -p gre и -p ospf — тогда туннель и соседство падают ровно в момент включения экрана. Перед iptables -P DROP — снапшот ВМ в Proxmox, откат занимает 10 секунд.'
   },
   {
     module: 3, num: 3, title: 'Zabbix: мониторинг сети', devices: ['HQ-SRV', 'HQ-CLI', 'BR-SRV', 'HQ-RTR', 'BR-RTR'], time: '18 мин',
