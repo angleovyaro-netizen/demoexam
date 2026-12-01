@@ -416,6 +416,69 @@
   var activeMods = {};
   var activeDevs = {};
 
+  /* Разговорные термины -> чем они называются в заданиях. Ищется по любому
+     из вариантов, поэтому «файрвол» находит «межсетевой экран». */
+  var SYNONYMS = {
+    'файрвол': 'межсетевой экран iptables брандмауэр firewall drop prerouting',
+    'файервол': 'межсетевой экран iptables брандмауэр',
+    'брандмауэр': 'межсетевой экран iptables',
+    'firewall': 'межсетевой экран iptables',
+    'бэкап': 'резервное копирование kiber',
+    'backup': 'резервное копирование kiber',
+    'домен': 'samba ad realm kerberos',
+    'ад': 'samba realm kerberos домен',
+    'принтер': 'cups lpadmin печать ipp',
+    'печать': 'cups lpadmin принтер',
+    'тоннель': 'gre wireguard ipsec vpn',
+    'туннель': 'gre wireguard ipsec vpn',
+    'vpn': 'wireguard ipsec gre туннель',
+    'шифрование': 'wireguard ipsec md5 пароль',
+    'порт': 'dnat prerouting ssh listen',
+    'веб': 'nginx apache httpd proxy',
+    'прокси': 'nginx reverse proxy',
+    'база': 'mariadb mysql webdb',
+    'мониторинг': 'zabbix agent',
+    'zabbix': 'мониторинг agent',
+    'логи': 'rsyslog logrotate',
+    'время': 'chrony ntp timedatectl пояс',
+    'образ': 'docker iso load',
+    'контейнер': 'docker compose',
+    'ансель': 'ansible playbook inventory',
+    'raid': 'mdadm диск массив',
+    'диск': 'mdadm raid nfs',
+    'шаринг': 'nfs autofs smb',
+    'нфс': 'nfs autofs',
+    'dhcp': 'пул lease range',
+    'dns': 'bind named dnsmasq зона',
+    'ospf': 'frr vtysh сосед area',
+    'nat': 'masquerade postrouting форвардинг',
+    'vlan': 'тег 802.1q транк',
+    'ssh': 'openssh порт баннер maxauthtries',
+    'пароль': 'pass chpasswd fail2ban',
+    'fail2ban': 'бан попыток sshd',
+    'user': 'пользователь useradd sudo wheel',
+    'пользователь': 'useradd sudo wheel sshuser net_admin',
+    'сертификат': 'ca openssl',
+    'тест': 'проверка ping'
+  };
+
+  function matchQuery(blob, q) {
+    var words = q.split(/\s+/).filter(Boolean);
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (blob.indexOf(w) !== -1) continue;
+      var syn = SYNONYMS[w];
+      if (!syn) return false;
+      var ok = false;
+      var alts = syn.split(' ');
+      for (var j = 0; j < alts.length; j++) {
+        if (alts[j] && blob.indexOf(alts[j]) !== -1) { ok = true; break; }
+      }
+      if (!ok) return false;
+    }
+    return true;
+  }
+
   function applyFilter() {
     var el = document.getElementById('searchInput');
     var q = el ? el.value.toLowerCase().trim() : '';
@@ -426,7 +489,7 @@
     for (var i = 0; i < tasks.length; i++) {
       var t = tasks[i];
       var ok = true;
-      if (q && t.getAttribute('data-search').indexOf(q) === -1) ok = false;
+      if (q && !matchQuery(t.getAttribute('data-search'), q)) ok = false;
       if (mods.length && mods.indexOf(t.getAttribute('data-mod')) === -1) ok = false;
       if (devs.length) {
         var tl = (t.getAttribute('data-devs') || '').split(',');
