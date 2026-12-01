@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, follow">
+<title>Помощь сисадмину — только команды (демоэкзамен 09.02.06)</title>
+<meta name="description" content="Компактная версия мастера демоэкзамена 09.02.06: команды и проверки без пояснений.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠️</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="short">
+<div class="wrap">
+
+  <div class="hdr">
+    <h1>Помощь сисадмину — команды</h1>
+    <div class="sub">Компактная версия мастера демоэкзамена 09.02.06: узел, команды, проверка. Без пояснений — для повторения и печати.</div>
+    <div class="links">
+      <a href="index.html">С пояснениями</a>
+      <a href="short.html" class="on">Без пояснений</a>
+      <span class="btn" data-net="alt">Сеть: /etc/net/ifaces</span>
+      <span class="btn" data-net="nm">Сеть: nmcli</span>
+      <span class="btn" onclick="window.print()">Печать / PDF</span>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input type="search" id="searchInput" placeholder="Поиск по командам…">
+    <div class="filters">
+      <div class="fgroup" id="modChips"><b>Модули</b></div>
+      <div class="fgroup" id="devChips"><b>Узлы</b></div>
+      <div class="fgroup">
+        <button class="chip" id="btnOpenAll" type="button">Развернуть всё</button>
+        <button class="chip" id="btnCloseAll" type="button">Свернуть всё</button>
+      </div>
+      <div class="hitcount" id="hitCount"></div>
+    </div>
+  </div>
+
+  <details class="panel">
+    <summary><b>Мой вариант</b> — адреса, VLAN, интерфейсы, пароли</summary>
+    <div class="vgroups" id="varFields"></div>
+    <div class="actions">
+      <button type="button" id="btnReset">Сбросить</button>
+      <button type="button" id="btnDump">Скопировать все значения</button>
+    </div>
+    <div class="blocklabel">Таблица адресации</div>
+    <div id="addrTable"></div>
+  </details>
+
+  <details class="panel">
+    <summary><b>Скрипт на одну машину</b></summary>
+    <div class="vrow" style="max-width:340px">
+      <label for="scriptDevice">Узел</label>
+      <select id="scriptDevice"></select>
+    </div>
+    <div class="actions">
+      <button type="button" id="btnScriptCopy">Скопировать</button>
+      <button type="button" id="btnScriptDl">Скачать .sh</button>
+    </div>
+    <p class="desc" id="scriptInfo"></p>
+    <div class="code"><pre id="scriptOut"></pre></div>
+  </details>
+
+  <div id="content"></div>
+
+</div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

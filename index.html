@@ -2,529 +2,89 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="google-site-verification" content="IlKp8x91VHvfE8THrzRb1vNfw7J68Gk_l5yJLmjeAeQ" />
+<meta name="google-site-verification" content="IlKp8x91VHvfE8THrzRb1vNfw7J68Gk_l5yJLmjeAeQ">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<!-- SEO Meta Tags -->
-<title>Помощь сисадмину</title>
-<meta name="description" content="Помощь сисадмину: шпаргалка для демоэкзамена 09.02.06. Настройка VLAN, OSPF, GRE, DHCP, NAT в Alt Linux. Готовые команды для сетевых устройств HQ-RTR, BR-RTR, ISP.">
-<meta name="keywords" content="помощь сисадмину, помощь системному администратору, шпаргалка сисадмину, демоэкзамен 09.02.06, сетевое администрирование, настройка сети, VLAN, OSPF, GRE, DHCP, NAT, Alt Linux, HQ-RTR, BR-RTR, FRR, iptables, dnsmasq, экзамен 2026">
+<title>Помощь сисадмину — мастер решения демоэкзамена 09.02.06</title>
+<meta name="description" content="Пошаговый мастер решения демоэкзамена 09.02.06 «Сетевое и системное администрирование»: модули 1, 2 и 3, команды для ALT Linux, проверки, скриншоты для отчёта и подстановка своего варианта адресации.">
+<meta name="keywords" content="демоэкзамен 09.02.06, сетевое и системное администрирование, помощь сисадмину, шпаргалка сисадмину, VLAN, OSPF, GRE, DHCP, NAT, Samba AD, RAID, NFS, Zabbix, WireGuard, Alt Linux, экзамен 2026">
 <meta name="author" content="Помощь сисадмину">
 <meta name="robots" content="index, follow">
-<meta name="googlebot" content="index, follow">
-<meta name="yandex" content="index, follow">
 
-<!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://angleovyaro-netizen.github.io/demoexam/">
-<meta property="og:title" content="Помощь сисадмину - Шпаргалка по сетевому администрированию">
-<meta property="og:description" content="Помощь сисадмину: готовые команды для настройки сети. VLAN, OSPF, GRE, DHCP.">
+<meta property="og:title" content="Помощь сисадмину — мастер решения демоэкзамена 09.02.06">
+<meta property="og:description" content="30 заданий трёх модулей демоэкзамена: пошаговое решение, команды, проверки и свой вариант адресации.">
 <meta property="og:site_name" content="Помощь сисадмину">
 
-<!-- Twitter -->
-<meta property="twitter:card" content="summary_large_image">
-<meta property="twitter:title" content="Помощь сисадмину - Шпаргалка">
-<meta property="twitter:description" content="Помощь сисадмину: настройка VLAN, OSPF, GRE, DHCP">
-
-<!-- Favicon -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠️</text></svg>">
-<style>
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body { font-family: 'Segoe UI', Tahoma, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
-.container { max-width: 1400px; margin: 0 auto; background: white; border-radius: 15px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); overflow: hidden; }
-.header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; }
-.header h1 { font-size: 2.2em; margin-bottom: 10px; }
-.search-box { padding: 20px; background: #f8f9fa; border-bottom: 2px solid #e9ecef; }
-.search-box input { width: 100%; padding: 15px; font-size: 16px; border: 2px solid #dee2e6; border-radius: 8px; outline: none; }
-.tabs { display: flex; flex-wrap: wrap; background: #f8f9fa; border-bottom: 2px solid #e9ecef; }
-.tab { padding: 15px 20px; cursor: pointer; background: #e9ecef; border: none; font-size: 15px; font-weight: 600; transition: all 0.3s; border-right: 1px solid #dee2e6; }
-.tab:hover { background: #dee2e6; }
-.tab.active { background: #667eea; color: white; }
-.content { padding: 30px; display: none; }
-.content.active { display: block; }
-.section { margin-bottom: 30px; }
-.section-title { font-size: 1.4em; color: white; background: #667eea; padding: 12px 15px; border-radius: 5px; margin-bottom: 20px; }
-.subsection { margin: 15px 0; padding: 15px; background: #f8f9fa; border-radius: 8px; border-left: 3px solid #28a745; }
-.subsection h3 { color: #28a745; margin-bottom: 10px; font-size: 1.2em; }
-.code-block { background: #2d2d2d; color: #f8f8f2; padding: 15px; border-radius: 8px; margin: 10px 0; position: relative; overflow-x: auto; }
-.code-block pre { margin: 0; font-family: 'Courier New', monospace; font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
-.copy-btn { position: absolute; top: 10px; right: 10px; background: #667eea; color: white; border: none; padding: 8px 16px; border-radius: 5px; cursor: pointer; font-weight: 600; z-index: 10; }
-.copy-btn:hover { background: #5568d3; }
-.screenshot-note { background: #fff3cd; border-left: 4px solid #ffc107; padding: 10px; margin: 10px 0; border-radius: 5px; color: #856404; }
-table { width: 100%; border-collapse: collapse; background: white; margin-top: 10px; }
-th, td { border: 1px solid #dee2e6; padding: 10px; text-align: left; font-size: 14px; }
-th { background: #667eea; color: white; }
-tr:nth-child(even) { background: #f8f9fa; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
-<body>
-<div class="container">
-    <div class="header">
-        <h1> Помощь сисадмину</h1>
-        <p>Настройка сети</p>
-    </div>
-    
-    <div class="search-box">
-        <input type="text" id="searchInput" placeholder="🔍 Поиск команд... (VLAN, OSPF, DHCP, GRE)">
-    </div>
-    
-    <div class="tabs">
-        <button class="tab active" onclick="showTab('addressing', this)"> Адресация</button>
-        <button class="tab" onclick="showTab('hq-rtr', this)">🖥️ HQ-RTR</button>
-        <button class="tab" onclick="showTab('hq-srv', this)">💾 HQ-SRV</button>
-        <button class="tab" onclick="showTab('hq-cli', this)">💻 HQ-CLI</button>
-        <button class="tab" onclick="showTab('isp', this)"> ISP</button>
-        <button class="tab" onclick="showTab('br-rtr', this)">🏢 BR-RTR</button>
-        <button class="tab" onclick="showTab('br-srv', this)">📡 BR-SRV</button>
-        <button class="tab" onclick="showTab('report', this)">📝 Для отчёта</button>
-    </div>
+<body data-mode="full">
+<div class="wrap">
 
-    <!-- ТАБЛИЦА АДРЕСАЦИИ -->
-    <div id="addressing" class="content active">
-        <div class="section">
-            <div class="section-title">📋 Таблица 1. Таблица адресации</div>
-            <table>
-                <thead><tr><th>Устройство</th><th>Интерфейс</th><th>IP-адрес</th><th>Маска</th><th>VLAN</th><th>Подсеть</th><th>Шлюз</th></tr></thead>
-                <tbody>
-                    <tr><td rowspan="3">ISP</td><td>enp7s1</td><td>DHCP</td><td>DHCP</td><td>-</td><td>DHCP</td><td>DHCP</td></tr>
-                    <tr><td>enp7s2</td><td>172.16.10.1</td><td>/27</td><td>-</td><td>172.16.10.0/27</td><td>-</td></tr>
-                    <tr><td>enp7s3</td><td>172.16.20.1</td><td>/28</td><td>-</td><td>172.16.20.0/28</td><td>-</td></tr>
-                    <tr><td rowspan="5">HQ-RTR</td><td>enp7s1</td><td>172.16.10.2</td><td>/27</td><td>-</td><td>172.16.1.0/27</td><td>172.16.10.1</td></tr>
-                    <tr><td>enp7s2.111</td><td>192.168.111.1</td><td>/27</td><td>111</td><td>192.168.111.0/27</td><td>-</td></tr>
-                    <tr><td>enp7s2.211</td><td>192.168.211.1</td><td>/28</td><td>211</td><td>192.168.211.0/28</td><td>-</td></tr>
-                    <tr><td>enp7s2.911</td><td>192.168.99.1</td><td>/29</td><td>911</td><td>192.168.99.0/29</td><td>-</td></tr>
-                    <tr><td>gre1</td><td>10.10.10.1</td><td>/30</td><td>-</td><td>10.10.10.0/30</td><td>-</td></tr>
-                    <tr><td rowspan="3">BR-RTR</td><td>enp7s1</td><td>172.16.20.2</td><td>/28</td><td>-</td><td>172.16.20.0/28</td><td>172.16.20.1</td></tr>
-                    <tr><td>enp7s2 (to BR-SRV)</td><td>192.168.0.1</td><td>/28</td><td>-</td><td>192.168.0.0/28</td><td>-</td></tr>
-                    <tr><td>gre1</td><td>10.10.10.2</td><td>/30</td><td>-</td><td>10.10.10.0/30</td><td>-</td></tr>
-                    <tr><td>HQ-SRV</td><td>enp7s1</td><td>192.168.111.2</td><td>/27</td><td>111</td><td>192.168.111.0/27</td><td>192.168.111.1</td></tr>
-                    <tr><td>BR-SRV</td><td>enp7s1</td><td>192.168.0.2</td><td>/28</td><td>-</td><td>192.168.0.0/28</td><td>192.168.0.1</td></tr>
-                    <tr><td>HQ-CLI</td><td>enp7s1</td><td>192.168.211.2</td><td>/29</td><td>211</td><td>192.168.211.0/29</td><td>192.168.211.1</td></tr>
-                </tbody>
-            </table>
-        </div>
+  <div class="hdr">
+    <h1>Помощь сисадмину</h1>
+    <div class="sub">Мастер решения демоэкзамена по специальности 09.02.06 «Сетевое и системное администрирование». Модули 1–3, стенд ALT Linux. Версия с пояснениями: зачем нужна каждая команда.</div>
+    <div class="links">
+      <a href="index.html" class="on">С пояснениями</a>
+      <a href="short.html">Без пояснений — только команды</a>
+      <span class="btn" data-net="alt">Сеть: /etc/net/ifaces</span>
+      <span class="btn" data-net="nm">Сеть: nmcli</span>
     </div>
+  </div>
 
-    <!-- HQ-RTR -->
-    <div id="hq-rtr" class="content">
-        <div class="section">
-            <div class="section-title">🖥️ HQ-RTR - Настройка</div>
-            <div class="subsection">
-                <h3>📝 Имя хоста</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>hostnamectl set-hostname HQ-RTR.au-team.irpo
-exec bash</pre></div>
-            </div>
-            <div class="subsection">
-                <h3> Внешний интерфейс (to ISP)</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>rm -rf /etc/net/ifaces/enp7s1
-mkdir /etc/net/ifaces/enp7s1
-echo "TYPE=eth" > /etc/net/ifaces/enp7s1/options 
-echo "172.16.10.2/27" > /etc/net/ifaces/enp7s1/ipv4address
-echo "default via 172.16.10.1" > /etc/net/ifaces/enp7s1/ipv4route
-echo "nameserver 77.88.8.8" > /etc/net/ifaces/enp7s1/resolv.conf</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>👤 Пользователь net_admin (пароль P@ssw0rd)</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>useradd net_admin
-passwd net_admin
-usermod -aG wheel net_admin
-echo "net_admin ALL=(ALL:ALL) NOPASSWD: ALL" >> /etc/sudoers.d/net_admin</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>🔀 VLAN (111, 211, 911)</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>mkdir /etc/net/ifaces/enp7s2
-echo "TYPE=eth" > /etc/net/ifaces/enp7s2/options 
-mkdir /etc/net/ifaces/enp7s2.111
-cat &lt;&lt;EOF > /etc/net/ifaces/enp7s2.111/options
-TYPE=vlan
-HOST=enp7s2
-VID=111
-EOF
-mkdir /etc/net/ifaces/enp7s2.211
-cat &lt;&lt;EOF > /etc/net/ifaces/enp7s2.211/options
-TYPE=vlan
-HOST=enp7s2
-VID=211
-EOF
-mkdir /etc/net/ifaces/enp7s2.911
-cat &lt;&lt;EOF > /etc/net/ifaces/enp7s2.911/options
-TYPE=vlan
-HOST=enp7s2
-VID=911
-EOF
-echo "192.168.111.1/27" > /etc/net/ifaces/enp7s2.111/ipv4address
-echo "192.168.211.1/28" > /etc/net/ifaces/enp7s2.211/ipv4address
-echo "192.168.99.1/29" > /etc/net/ifaces/enp7s2.911/ipv4address
-systemctl restart network 
-ip -c -br a</pre></div>
-                <div class="screenshot-note"> <b>Для отчёта 1.2:</b> Скриншот команды <code>ip -c -br a</code></div>
-            </div>
-            <div class="subsection">
-                <h3> GRE туннель</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>mkdir /etc/net/ifaces/gre1/
-cat &lt;&lt;EOF > /etc/net/ifaces/gre1/options
-TYPE=iptun
-TUNTYPE=gre
-TUNLOCAL=172.16.10.2
-TUNREMOTE=172.16.20.2
-TUNOPTIONS='ttl 64'
-HOST=enp7s1
-EOF
-echo "10.10.10.1/30" > /etc/net/ifaces/gre1/ipv4address
-systemctl restart network
-ip -c -br -4 a</pre></div>
-                <div class="screenshot-note">📸 <b>Для отчёта 1.3:</b> Скриншот <code>ip -c -br -4 a</code> (виден gre1)</div>
-            </div>
-            <div class="subsection">
-                <h3>🔄 OSPF (FRR)</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>apt-get update 
-apt-get install frr
-sed -i "s/ospfd=no/ospfd=yes/g" /etc/frr/daemons
-systemctl enable --now frr.service
-vtysh
-configure terminal 
-router ospf
-passive-interface default
-network 10.10.10.0/30 area 0 
-network 192.168.111.0/27 area 0 
-network 192.168.211.0/28 area 0
-network 192.168.99.0/29 area 0
-exit
-interface gre1 
-no ip ospf passive
-ip ospf authentication message-digest
-ip ospf message-digest-key 1 md5 P@ssw0rd
-end
-write memory
-exit</pre></div>
-                <div class="screenshot-note">📸 <b>Для отчёта 1.4:</b> В vtysh: <code>show ip ospf neighbor</code> (статус FULL)</div>
-            </div>
-            <div class="subsection">
-                <h3>📤 Форвардинг и 🔥 NAT</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>sed -i "s/net.ipv4.ip_forward = 0/net.ipv4.ip_forward = 1/g" /etc/net/sysctl.conf
-systemctl restart network 
-apt-get install iptables
-iptables -t nat -A POSTROUTING -o enp7s1 -j MASQUERADE
-iptables-save >> /etc/sysconfig/iptables
-systemctl enable --now iptables.service</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>🌐 DHCP сервер</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)"> Копировать</button><pre>apt-get install dhcp-server
-sed -i "s/DHCPDARGS=/DHCPDARGS='enp7s2.211'/g" /etc/sysconfig/dhcpd
-cat &lt;&lt;EOF > /etc/dhcp/dhcpd.conf
-option domain-name "au-team.irpo";
-option domain-name-servers 192.168.111.2;
-default-lease-time 6000;
-max-lease-time 72000;
-authoritative;
-subnet 192.168.211.0 netmask 255.255.255.240 {
-  range 192.168.211.2 192.168.211.11;
-  option routers 192.168.211.1;
-}
-EOF
-systemctl enable --now dhcpd.service</pre></div>
-                <div class="screenshot-note">📸 <b>Для отчёта 1.5:</b> <code>systemctl status dhcpd</code> и <code>journalctl -eu dhcpd.service -n 20 --no-pager</code></div>
-            </div>
-            <div class="subsection">
-                <h3>🕐 Часовой пояс</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)"> Копировать</button><pre>timedatectl set-timezone Europe/Moscow</pre></div>
-            </div>
-        </div>
+  <div class="toolbar">
+    <input type="search" id="searchInput" placeholder="Поиск: VLAN, OSPF, GRE, dhcpd, samba-tool, zabbix, iptables, любой фрагмент команды…">
+    <div class="filters">
+      <div class="fgroup" id="modChips"><b>Модули</b></div>
+      <div class="fgroup" id="devChips"><b>Узлы</b></div>
+      <div class="fgroup">
+        <button class="chip" id="btnOpenAll" type="button">Развернуть всё</button>
+        <button class="chip" id="btnCloseAll" type="button">Свернуть всё</button>
+      </div>
+      <div class="hitcount" id="hitCount"></div>
     </div>
+  </div>
 
-    <!-- HQ-SRV -->
-    <div id="hq-srv" class="content">
-        <div class="section">
-            <div class="section-title">💾 HQ-SRV - Настройка</div>
-            <div class="subsection">
-                <h3>📝 Имя и сеть (VLAN 111)</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>hostnamectl set-hostname HQ-SRV.au-team.irpo
-exec bash
-rm -rf /etc/net/ifaces/enp7s1
-mkdir /etc/net/ifaces/enp7s1
-echo "TYPE=eth" > /etc/net/ifaces/enp7s1/options 
-mkdir /etc/net/ifaces/enp7s1.111
-cat &lt;&lt;EOF > /etc/net/ifaces/enp7s1.111/options
-TYPE=vlan
-HOST=enp7s1
-VID=111
-EOF
-echo "192.168.111.2/27" > /etc/net/ifaces/enp7s1.111/ipv4address
-echo "default via 192.168.111.1" > /etc/net/ifaces/enp7s1.111/ipv4route
-echo "nameserver 77.88.8.8" > /etc/net/ifaces/enp7s1.111/resolv.conf
-systemctl restart network</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>👤 Пользователь sshuser и SSH (порт 2026)</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>useradd sshuser -u 2026
-passwd sshuser
-usermod -aG wheel sshuser 
-echo "sshuser ALL=(ALL:ALL) NOPASSWD: ALL" >> /etc/sudoers.d/sshuser
-echo "Port 2026" >> /etc/openssh/sshd_config
-echo "AllowUsers sshuser" >> /etc/openssh/sshd_config
-echo "MaxAuthTries 2" >> /etc/openssh/sshd_config
-echo "Banner /etc/openssh/banner" >> /etc/openssh/sshd_config
-echo "Authorized access only" >> /etc/openssh/banner
-systemctl restart sshd.service</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>🌐 DNSmasq</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>apt-get install dnsmasq
-cat &lt;&lt;EOF > /etc/dnsmasq.conf
-no-hosts
-server=77.88.8.8
-cache-size=1000
-all-servers
-no-negcache
-interface=*
-host-record=hq-rtr.au-team.irpo,192.168.111.1
-host-record=hq-rtr.au-team.irpo,192.168.211.1
-host-record=hq-rtr.au-team.irpo,192.168.99.1
-host-record=hq-srv.au-team.irpo,192.168.111.2
-host-record=hq-cli.au-team.irpo,192.168.211.2
-address=/br-rtr.au-team.irpo/192.168.0.1
-address=/br-srv.au-team.irpo/192.168.0.2
-address=/docker.au-team.irpo/172.16.10.1
-address=/web.au-team.irpo/172.16.20.1
-EOF
-systemctl enable --now dnsmasq.service
-timedatectl set-timezone Europe/Moscow</pre></div>
-            </div>
-        </div>
+  <details class="panel" id="variantPanel">
+    <summary><b>Мой вариант</b> — адреса, VLAN, интерфейсы, пароли. Подставь свои значения: команды во всех заданиях пересчитаются автоматически и сохранятся в этом браузере.</summary>
+    <p class="desc">По умолчанию проставлен адресный план открытого стенда 2026 года. Если у твоего варианта другие сети — просто перепиши поля. Значения вида <code class="inl">192.168.100.1/27</code> дают и маску, и номер сети, и диапазон автоматически.</p>
+    <div class="vgroups" id="varFields"></div>
+    <div class="actions">
+      <button type="button" id="btnReset">Сбросить к значениям по умолчанию</button>
+      <button type="button" id="btnDump">Скопировать все значения</button>
     </div>
+    <div class="blocklabel">Таблица адресации (собрана из этих значений)</div>
+    <div id="addrTable"></div>
+  </details>
 
-    <!-- HQ-CLI -->
-    <div id="hq-cli" class="content">
-        <div class="section">
-            <div class="section-title">💻 HQ-CLI - Настройка</div>
-            <div class="subsection">
-                <h3>📝 Имя хоста</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)"> Копировать</button><pre>hostnamectl set-hostname HQ-CLI.au-team.irpo
-exec bash</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>🔍 Проверка DNS (скриншоты для отчёта)</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>host hq-rtr.au-team.irpo
-host hq-srv.au-team.irpo
-host hq-cli.au-team.irpo
-host ya.ru</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>🕐 Часовой пояс</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)"> Копировать</button><pre>timedatectl set-timezone Europe/Moscow</pre></div>
-            </div>
-        </div>
+  <details class="panel" id="scriptPanel">
+    <summary><b>Скрипт на одну машину</b> — все команды выбранного узла одним файлом</summary>
+    <p class="desc">Собирает команды всех трёх модулей, относящиеся к выбранному узлу, без повторов, с учётом твоего варианта адресации и выбранного способа настройки сети. Скачиваешь <code class="inl">hq-rtr.sh</code>, копируешь на ВМ и запускаешь от root. Интерактивные места (пароли, vtysh, веб-интерфейс, действия в гипервизоре) вынесены в комментарии — их надо сделать руками.</p>
+    <div class="vrow" style="max-width:340px">
+      <label for="scriptDevice">Узел</label>
+      <select id="scriptDevice"></select>
     </div>
+    <div class="actions">
+      <button type="button" id="btnScriptCopy">Скопировать скрипт</button>
+      <button type="button" id="btnScriptDl">Скачать .sh</button>
+    </div>
+    <p class="desc" id="scriptInfo"></p>
+    <div class="code"><pre id="scriptOut"></pre></div>
+  </details>
 
-    <!-- ISP -->
-    <div id="isp" class="content">
-        <div class="section">
-            <div class="section-title">🌐 ISP - Настройка</div>
-            <div class="subsection">
-                <h3>📝 Имя и порты</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>hostnamectl set-hostname ISP
-exec bash
-mkdir /etc/net/ifaces/enp7s2
-echo "TYPE=eth" > /etc/net/ifaces/enp7s2/options 
-echo "172.16.10.1/27" > /etc/net/ifaces/enp7s2/ipv4address
-mkdir /etc/net/ifaces/enp7s3
-echo "TYPE=eth" > /etc/net/ifaces/enp7s3/options
-echo "172.16.20.1/28" > /etc/net/ifaces/enp7s3/ipv4address</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>📤 Форвардинг и  NAT</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>sed -i "s/net.ipv4.ip_forward = 0/net.ipv4.ip_forward = 1/g" /etc/net/sysctl.conf
-systemctl restart network
-apt-get update && apt-get install iptables
-iptables -t nat -A POSTROUTING -o enp7s1 -j MASQUERADE
-iptables-save >> /etc/sysconfig/iptables
-systemctl enable --now iptables.service
-timedatectl set-timezone Europe/Moscow</pre></div>
-            </div>
-        </div>
-    </div>
+  <div id="content"></div>
 
-    <!-- BR-RTR -->
-    <div id="br-rtr" class="content">
-        <div class="section">
-            <div class="section-title">🏢 BR-RTR - Настройка</div>
-            <div class="subsection">
-                <h3>📝 Имя и порты</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>hostnamectl set-hostname BR-RTR.au-team.irpo
-exec bash
-rm -rf /etc/net/ifaces/enp7s1
-mkdir /etc/net/ifaces/enp7s1
-echo "TYPE=eth" > /etc/net/ifaces/enp7s1/options 
-echo "172.16.20.2/28" > /etc/net/ifaces/enp7s1/ipv4address
-echo "default via 172.16.20.1" > /etc/net/ifaces/enp7s1/ipv4route
-echo "nameserver 77.88.8.8" > /etc/net/ifaces/enp7s1/resolv.conf
-mkdir /etc/net/ifaces/enp7s2
-echo "TYPE=eth" > /etc/net/ifaces/enp7s2/options 
-echo "192.168.0.1/28" > /etc/net/ifaces/enp7s2/ipv4address
-systemctl restart network</pre></div>
-            </div>
-            <div class="subsection">
-                <h3> GRE туннель</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>mkdir /etc/net/ifaces/gre1/
-cat &lt;&lt;EOF > /etc/net/ifaces/gre1/options
-TYPE=iptun
-TUNTYPE=gre
-TUNLOCAL=172.16.20.2
-TUNREMOTE=172.16.10.2
-TUNOPTIONS='ttl 64'
-HOST=enp7s1
-EOF
-echo "10.10.10.2/30" > /etc/net/ifaces/gre1/ipv4address
-systemctl restart network</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>🔄 OSPF</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>apt-get update && apt-get install frr
-sed -i "s/ospfd=no/ospfd=yes/g" /etc/frr/daemons
-systemctl enable --now frr.service
-vtysh
-configure terminal 
-router ospf
-passive-interface default
-network 10.10.10.0/30 area 0 
-network 192.168.0.0/28 area 0 
-exit
-interface gre1 
-no ip ospf passive
-ip ospf authentication message-digest
-ip ospf message-digest-key 1 md5 P@ssw0rd
-end
-write memory
-exit</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>👤 Пользователь и NAT</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>useradd net_admin
-passwd net_admin
-usermod -aG wheel net_admin
-echo "net_admin ALL=(ALL:ALL) NOPASSWD: ALL" >> /etc/sudoers.d/net_admin
-sed -i "s/net.ipv4.ip_forward = 0/net.ipv4.ip_forward = 1/g" /etc/net/sysctl.conf
-systemctl restart network 
-apt-get install iptables
-iptables -t nat -A POSTROUTING -o enp7s1 -j MASQUERADE
-iptables-save >> /etc/sysconfig/iptables
-systemctl enable --now iptables.service
-timedatectl set-timezone Europe/Moscow</pre></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- BR-SRV -->
-    <div id="br-srv" class="content">
-        <div class="section">
-            <div class="section-title">📡 BR-SRV - Настройка</div>
-            <div class="subsection">
-                <h3>📝 Имя, сеть и SSH</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre>hostnamectl set-hostname BR-SRV.au-team.irpo
-exec bash
-rm -rf /etc/net/ifaces/enp7s1
-mkdir /etc/net/ifaces/enp7s1
-echo "TYPE=eth" > /etc/net/ifaces/enp7s1/options 
-echo "192.168.0.2/28" > /etc/net/ifaces/enp7s1/ipv4address
-echo "default via 192.168.0.1" > /etc/net/ifaces/enp7s1/ipv4route
-echo "nameserver 77.88.8.8" > /etc/net/ifaces/enp7s1/resolv.conf
-systemctl restart network 
-useradd sshuser -u 2026
-passwd sshuser
-usermod -aG wheel sshuser 
-echo "sshuser ALL=(ALL:ALL) NOPASSWD: ALL" >> /etc/sudoers.d/sshuser
-echo "Port 2026" >> /etc/openssh/sshd_config
-echo "AllowUsers sshuser" >> /etc/openssh/sshd_config
-echo "MaxAuthTries 2" >> /etc/openssh/sshd_config
-echo "Banner /etc/openssh/banner" >> /etc/openssh/sshd_config
-echo "Authorized access only" >> /etc/openssh/banner
-systemctl restart sshd.service
-timedatectl set-timezone Europe/Moscow</pre></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ДЛЯ ОТЧЁТА -->
-    <div id="report" class="content">
-        <div class="section">
-            <div class="section-title"> Команды для скриншотов в отчёт</div>
-            <div class="subsection">
-                <h3>1.2 VLAN</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre># На HQ-RTR:
-ip -c -br a
-ip -c r
-ping -c 4 192.168.111.2</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>1.3 GRE туннель</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre># На HQ-RTR:
-ip -c -br a | grep gre
-ping -c 4 10.10.10.2
-# На BR-RTR:
-ping -c 4 10.10.10.1</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>1.4 OSPF</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre># На HQ-RTR и BR-RTR (в vtysh):
-vtysh
-show ip ospf neighbor
-show ip route ospf
-exit</pre></div>
-            </div>
-            <div class="subsection">
-                <h3>1.5 DHCP</h3>
-                <div class="code-block"><button class="copy-btn" onclick="copyCode(this)">📋 Копировать</button><pre># На HQ-RTR:
-systemctl status dhcpd
-journalctl -eu dhcpd.service -n 20 --no-pager
-# На HQ-CLI:
-ip -c -br a</pre></div>
-            </div>
-        </div>
-    </div>
+  <footer>
+    Источник структуры заданий и разборов: открытый репозиторий подготовки к ДЭ
+    <a href="https://github.com/ItsLiventsev/NetSys_Demo_2026" target="_blank" rel="noopener">NetSys_Demo_2026</a>
+    и КОД 09.02.06-1-2026 (Том 1). Нумерация, баллы и адресация могут отличаться на твоей площадке — сверяй с заданием, которое выдаёт эксперт.
+    Пароли в примерах (<code class="inl">P@ssw0rd</code>) — из условия, не используй их для реальных систем.
+  </footer>
 
 </div>
-
-<script>
-function showTab(tabId, btn) {
-    var contents = document.querySelectorAll('.content');
-    for (var i = 0; i < contents.length; i++) {
-        contents[i].classList.remove('active');
-    }
-    var tabs = document.querySelectorAll('.tab');
-    for (var i = 0; i < tabs.length; i++) {
-        tabs[i].classList.remove('active');
-    }
-    document.getElementById(tabId).classList.add('active');
-    if (btn) btn.classList.add('active');
-}
-
-function copyCode(btn) {
-    var pre = btn.parentElement.querySelector('pre');
-    var text = pre.innerText;
-    navigator.clipboard.writeText(text).then(function() {
-        var oldText = btn.innerText;
-        btn.innerText = '✅ Скопировано!';
-        setTimeout(function() { btn.innerText = oldText; }, 2000);
-    }).catch(function() {
-        var textarea = document.createElement('textarea');
-        textarea.value = text;
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-        btn.innerText = '✅ Скопировано!';
-        setTimeout(function() { btn.innerText = '📋 Копировать'; }, 2000);
-    });
-}
-
-document.getElementById('searchInput').addEventListener('input', function(e) {
-    var term = e.target.value.toLowerCase();
-    var subsections = document.querySelectorAll('.subsection');
-    for (var i = 0; i < subsections.length; i++) {
-        subsections[i].style.display = subsections[i].innerText.toLowerCase().indexOf(term) !== -1 ? 'block' : 'none';
-    }
-});
-</script>
+<script src="data.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
