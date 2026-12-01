@@ -59,6 +59,7 @@
       <button type="button" id="btnScriptDl">Скачать .sh</button>
     </div>
     <p class="desc" id="scriptInfo"></p>
+    <p class="desc"><b>Осторожно:</b> в скрипт роутеров попадают <code class="inl">iptables -P INPUT DROP</code> (3.2) и <code class="inl">systemctl restart sshd</code> (1.5). Сначала снапшот ВМ; модуль 3 на роутерах лучше выполнять построчно вручную.</p>
     <div class="code"><pre id="scriptOut"></pre></div>
   </details>
 

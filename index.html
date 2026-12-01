@@ -71,6 +71,7 @@
       <button type="button" id="btnScriptDl">Скачать .sh</button>
     </div>
     <p class="desc" id="scriptInfo"></p>
+    <p class="desc"><b>Осторожно со скриптом роутеров.</b> В него попадает <code class="inl">iptables -P INPUT DROP</code> и <code class="inl">-P FORWARD DROP</code> из задания 3.2, а также <code class="inl">systemctl restart sshd</code> из 1.5. Перед запуском — снапшот ВМ в Proxmox; модуль 3 на роутерах надёжнее выполнять построчно вручную, а не скриптом целиком.</p>
     <div class="code"><pre id="scriptOut"></pre></div>
   </details>
 
