@@ -1,23 +1,22 @@
-/* Данные мастера: переменные варианта, адресация, задания трёх модулей.
-   Плейсхолдеры вида {{KEY}} и {{KEY.ip|net|mask|pfx}} подставляются из
-   редактора «Мой вариант». Синтаксис Jinja/Ansible с пробелами внутри
-   фигурных скобок ({% ... %}, {{ x }}) на подстановку не влияет. */
+/* Данные мастера — КИМ 09.02.06-1-2027, Том 1 (инвариантная часть).
+   Задания 1 (11 пунктов), 2 (9 пунктов), 3 (9 пунктов). Только Linux:
+   EcoRouter в КИМе указан как основной, но здесь ведём запасной вариант —
+   серверная ОС на базе ALT Linux, как на площадке.
+   Плейсхолдеры {{KEY}} и {{KEY.ip|net|mask|pfx|rev}} подставляются из
+   редактора «Мой вариант». Jinja с пробелами внутри скобок не подпадает. */
 
 var HOSTS = [
-  ['ISP', 'isp'], ['HQ-RTR', 'hq-rtr'], ['BR-RTR', 'br-rtr'],
+  ['ISP', 'isp'], ['HQ-RTR', 'hq-rtr'], ['BR-RTR', 'br-rtr'], ['BR-FW', 'br-fw'],
   ['HQ-SRV', 'hq-srv'], ['BR-SRV', 'br-srv'], ['HQ-CLI', 'hq-cli']
 ];
-var ALL6 = HOSTS.map(function (h) { return h[0]; });
-var SRVS = ['HQ-SRV', 'BR-SRV'];
+var ALL7 = HOSTS.map(function (h) { return h[0]; });
 var RTRS = ['HQ-RTR', 'BR-RTR'];
+var SRVS = ['HQ-SRV', 'BR-SRV'];
 
 function hsteps(text, tail) {
   return HOSTS.map(function (h) {
     return { dev: h[0], text: text, cmd: 'hostnamectl set-hostname ' + h[1] + '.{{DOMAIN}}' + (tail ? '\n' + tail : '') };
   });
-}
-function alldev(text, cmd) {
-  return ALL6.map(function (d) { return { dev: d, text: text, cmd: cmd }; });
 }
 
 window.DX_VARS = [
@@ -25,153 +24,203 @@ window.DX_VARS = [
   { k: 'REALM', group: 'Общее', label: 'Kerberos REALM (заглавами)', type: 'text', def: 'AU-TEAM.IRPO' },
   { k: 'NETBIOS', group: 'Общее', label: 'NetBIOS-имя домена', type: 'text', def: 'AU-TEAM' },
   { k: 'PASS', group: 'Общее', label: 'Пароль из условия', type: 'text', def: 'P@ssw0rd' },
-  { k: 'TZ', group: 'Общее', label: 'Часовой пояс', type: 'text', def: 'Europe/Moscow' },
-  { k: 'SSH_PORT', group: 'Общее', label: 'Порт SSH на серверах', type: 'int', def: '2026' },
-  { k: 'EXT_DNS', group: 'Общее', label: 'Внешний DNS (forwarder)', type: 'ip', def: '77.88.8.8' },
-  { k: 'NTP_POOL', group: 'Общее', label: 'Внешний NTP-пул', type: 'text', def: 'ntp.ru' },
+  { k: 'TZ', group: 'Общее', label: 'Часовой пояс площадки', type: 'text', def: 'Europe/Moscow' },
+  { k: 'SSH_PORT', group: 'Общее', label: 'Порт SSH на серверах', type: 'int', def: '2027' },
+  { k: 'SSH_UID', group: 'Общее', label: 'UID пользователя sshuser', type: 'int', def: '2027' },
+  { k: 'EXT_DNS', group: 'Общее', label: 'DNS пересылки (forwarder)', type: 'ip', def: '77.88.8.7' },
+  { k: 'NTP_POOL', group: 'Общее', label: 'Вышестоящий NTP (на выбор)', type: 'text', def: 'ntp.ru' },
   { k: 'OSPF_AREA', group: 'Общее', label: 'Зона OSPF', type: 'text', def: '0' },
 
-  { k: 'VLAN_SRV', group: 'VLAN', label: 'VLAN серверов HQ (HQ-SRV)', type: 'int', def: '100' },
-  { k: 'VLAN_CLI', group: 'VLAN', label: 'VLAN клиентов HQ (HQ-CLI)', type: 'int', def: '200' },
-  { k: 'VLAN_MGT', group: 'VLAN', label: 'VLAN управления', type: 'int', def: '999' },
+  { k: 'VLAN_SRV', group: 'VLAN офиса HQ', label: 'VLAN 100 — HQ-SRV (≤32)', type: 'int', def: '100' },
+  { k: 'VLAN_CLI', group: 'VLAN офиса HQ', label: 'VLAN 200 — HQ-CLI (≤16)', type: 'int', def: '200' },
+  { k: 'VLAN_MGT', group: 'VLAN офиса HQ', label: 'VLAN 999 — управление (≤8)', type: 'int', def: '999' },
 
-  { k: 'ISP_HQ', group: 'Каналы провайдера', label: 'ISP → HQ-RTR (адрес на ISP)', type: 'cidr', def: '172.16.1.1/28' },
-  { k: 'ISP_BR', group: 'Каналы провайдера', label: 'ISP → BR-RTR (адрес на ISP)', type: 'cidr', def: '172.16.2.1/28' },
+  { k: 'ISP_HQ', group: 'Каналы провайдера', label: 'ISP, интерфейс к HQ-RTR', type: 'cidr', def: '172.16.1.1/28' },
+  { k: 'ISP_BR', group: 'Каналы провайдера', label: 'ISP, интерфейс к BR-RTR', type: 'cidr', def: '172.16.2.1/28' },
   { k: 'HQ_RTR_WAN', group: 'Каналы провайдера', label: 'HQ-RTR, интерфейс к ISP', type: 'cidr', def: '172.16.1.2/28' },
   { k: 'BR_RTR_WAN', group: 'Каналы провайдера', label: 'BR-RTR, интерфейс к ISP', type: 'cidr', def: '172.16.2.2/28' },
 
-  { k: 'HQ_RTR_V100', group: 'Сайт HQ', label: 'HQ-RTR, VLAN ' + 'VLAN_SRV', type: 'cidr', def: '192.168.100.1/27' },
-  { k: 'HQ_RTR_V200', group: 'Сайт HQ', label: 'HQ-RTR, VLAN клиентов', type: 'cidr', def: '192.168.200.1/27' },
-  { k: 'HQ_RTR_V999', group: 'Сайт HQ', label: 'HQ-RTR, VLAN управления', type: 'cidr', def: '192.168.99.1/29' },
-  { k: 'HQ_SRV', group: 'Сайт HQ', label: 'HQ-SRV', type: 'cidr', def: '192.168.100.2/27' },
-  { k: 'HQ_CLI', group: 'Сайт HQ', label: 'HQ-CLI (адрес из DHCP)', type: 'cidr', def: '192.168.200.10/27' },
-  { k: 'DHCP_FROM', group: 'Сайт HQ', label: 'DHCP, начало пула', type: 'ip', def: '192.168.200.10' },
-  { k: 'DHCP_TO', group: 'Сайт HQ', label: 'DHCP, конец пула', type: 'ip', def: '192.168.200.30' },
+  { k: 'HQ_RTR_V100', group: 'Офис HQ', label: 'HQ-RTR, VLAN 100 (SRV-NET)', type: 'cidr', def: '192.168.100.1/27' },
+  { k: 'HQ_RTR_V200', group: 'Офис HQ', label: 'HQ-RTR, VLAN 200 (CLI-NET)', type: 'cidr', def: '192.168.200.1/28' },
+  { k: 'HQ_RTR_V999', group: 'Офис HQ', label: 'HQ-RTR, VLAN 999 (mgmt)', type: 'cidr', def: '192.168.99.1/29' },
+  { k: 'HQ_SRV', group: 'Офис HQ', label: 'HQ-SRV', type: 'cidr', def: '192.168.100.2/27' },
+  { k: 'HQ_CLI', group: 'Офис HQ', label: 'HQ-CLI (адрес из DHCP)', type: 'cidr', def: '192.168.200.2/28' },
+  { k: 'DHCP_FROM', group: 'Офис HQ', label: 'DHCP, начало пула', type: 'ip', def: '192.168.200.3' },
+  { k: 'DHCP_TO', group: 'Офис HQ', label: 'DHCP, конец пула', type: 'ip', def: '192.168.200.14' },
 
-  { k: 'BR_RTR_LAN', group: 'Сайт BR', label: 'BR-RTR, интерфейс к BR-SRV', type: 'cidr', def: '192.168.20.1/28' },
-  { k: 'BR_SRV', group: 'Сайт BR', label: 'BR-SRV', type: 'cidr', def: '192.168.20.2/28' },
+  { k: 'BR_RTR_FW', group: 'Офис BR и экран', label: 'BR-RTR, интерфейс к BR-FW (FW-NET)', type: 'cidr', def: '192.168.30.1/30' },
+  { k: 'BR_FW_UP', group: 'Офис BR и экран', label: 'BR-FW, интерфейс к BR-RTR', type: 'cidr', def: '192.168.30.2/30' },
+  { k: 'BR_FW_LAN', group: 'Офис BR и экран', label: 'BR-FW, интерфейс к BR-SRV (BR-NET)', type: 'cidr', def: '192.168.40.1/28' },
+  { k: 'BR_SRV', group: 'Офис BR и экран', label: 'BR-SRV', type: 'cidr', def: '192.168.40.2/28' },
 
-  { k: 'GRE_HQ', group: 'Туннели', label: 'GRE на HQ-RTR', type: 'cidr', def: '10.0.0.1/30' },
-  { k: 'GRE_BR', group: 'Туннели', label: 'GRE на BR-RTR', type: 'cidr', def: '10.0.0.2/30' },
-  { k: 'WG_HQ', group: 'Туннели', label: 'WireGuard на HQ-RTR', type: 'cidr', def: '10.10.0.1/30' },
-  { k: 'WG_BR', group: 'Туннели', label: 'WireGuard на BR-RTR', type: 'cidr', def: '10.10.0.2/30' },
-  { k: 'RID_HQ', group: 'Туннели', label: 'OSPF router-id HQ-RTR', type: 'ip', def: '1.1.1.1' },
-  { k: 'RID_BR', group: 'Туннели', label: 'OSPF router-id BR-RTR', type: 'ip', def: '2.2.2.2' },
+  { k: 'GRE_HQ', group: 'Туннель GRE', label: 'gre1 на HQ-RTR (из 10.10.10.0/24)', type: 'cidr', def: '10.10.10.1/30' },
+  { k: 'GRE_BR', group: 'Туннель GRE', label: 'gre1 на BR-RTR', type: 'cidr', def: '10.10.10.2/30' },
+  { k: 'RID_HQ', group: 'Туннель GRE', label: 'OSPF router-id HQ-RTR', type: 'ip', def: '1.1.1.1' },
+  { k: 'RID_BR', group: 'Туннель GRE', label: 'OSPF router-id BR-RTR', type: 'ip', def: '2.2.2.2' },
+  { k: 'RID_FW', group: 'Туннель GRE', label: 'OSPF router-id BR-FW', type: 'ip', def: '3.3.3.3' },
 
   { k: 'IF_ISP_WAN', group: 'Имена интерфейсов', label: 'ISP: вверх (DHCP)', type: 'text', def: 'ens18' },
   { k: 'IF_ISP_HQ', group: 'Имена интерфейсов', label: 'ISP: к HQ-RTR', type: 'text', def: 'ens19' },
   { k: 'IF_ISP_BR', group: 'Имена интерфейсов', label: 'ISP: к BR-RTR', type: 'text', def: 'ens20' },
   { k: 'IF_HQRTR_WAN', group: 'Имена интерфейсов', label: 'HQ-RTR: к ISP', type: 'text', def: 'ens18' },
-  { k: 'IF_HQRTR_LAN', group: 'Имена интерфейсов', label: 'HQ-RTR: транк в HQ (VLAN)', type: 'text', def: 'ens19' },
+  { k: 'IF_HQRTR_LAN', group: 'Имена интерфейсов', label: 'HQ-RTR: один адаптер в HQ-NET (транк)', type: 'text', def: 'ens19' },
   { k: 'IF_BRRTR_WAN', group: 'Имена интерфейсов', label: 'BR-RTR: к ISP', type: 'text', def: 'ens18' },
-  { k: 'IF_BRRTR_LAN', group: 'Имена интерфейсов', label: 'BR-RTR: к BR-SRV', type: 'text', def: 'ens19' },
+  { k: 'IF_BRRTR_FW', group: 'Имена интерфейсов', label: 'BR-RTR: к BR-FW', type: 'text', def: 'ens19' },
+  { k: 'IF_BRFW_UP', group: 'Имена интерфейсов', label: 'BR-FW: к BR-RTR (uplink)', type: 'text', def: 'ens18' },
+  { k: 'IF_BRFW_LAN', group: 'Имена интерфейсов', label: 'BR-FW: к BR-SRV (lan)', type: 'text', def: 'ens19' },
   { k: 'IF_HQSRV', group: 'Имена интерфейсов', label: 'HQ-SRV: интерфейс', type: 'text', def: 'ens18' },
-  { k: 'IF_BRSRV', group: 'Имена интерфейсов', label: 'BR-SRV: интерфейс', type: 'text', def: 'ens18' },
-  { k: 'IF_HQCLI', group: 'Имена интерфейсов', label: 'HQ-CLI: интерфейс', type: 'text', def: 'ens18' }
+  { k: 'IF_HQCLI', group: 'Имена интерфейсов', label: 'HQ-CLI: интерфейс', type: 'text', def: 'ens18' },
+  { k: 'IF_BRSRV', group: 'Имена интерфейсов', label: 'BR-SRV: интерфейс', type: 'text', def: 'ens18' }
 ];
 
 window.DX_MODULES = {
-  1: { title: 'Модуль 1 — Настройка сетевой инфраструктуры', short: 'Модуль 1 · сеть', meta: '≈ 1 час · 25–27 баллов · 11 заданий', },
-  2: { title: 'Модуль 2 — Организация сетевого администрирования', short: 'Модуль 2 · ОС и сервисы', meta: '≈ 1,5 часа · 24 балла · 11 заданий' },
-  3: { title: 'Модуль 3 — Эксплуатация объектов сетевой инфраструктуры', short: 'Модуль 3 · эксплуатация', meta: '≈ 1,5 часа · 24 балла · 8 заданий (только ДЭ ПУ)' }
+  1: { title: 'Задание 1 — Настройка сетевой инфраструктуры', short: 'Задание 1 · сеть', meta: 'КИМ 2027 · 11 пунктов · ПА + ГИА ДЭ БУ/ПУ' },
+  2: { title: 'Задание 2 — Организация сетевого администрирования', short: 'Задание 2 · ОС и сервисы', meta: 'КИМ 2027 · 9 пунктов · отдельный преднастроенный стенд' },
+  3: { title: 'Задание 3 — Эксплуатация объектов сетевой инфраструктуры', short: 'Задание 3 · эксплуатация', meta: 'КИМ 2027 · 9 пунктов · ЦС, мониторинг, печать, бэкап' }
 };
 
+/* Таблица 2 из КИМа — ровно три колонки, как в бланке */
 window.DX_ADDR = [
-  ['ISP', '{{IF_ISP_WAN}}', 'DHCP', 'DHCP', '—', 'выход в интернет'],
-  ['ISP', '{{IF_ISP_HQ}}', '{{ISP_HQ.ip}}', '{{ISP_HQ.mask}}', '—', 'канал до HQ-RTR'],
-  ['ISP', '{{IF_ISP_BR}}', '{{ISP_BR.ip}}', '{{ISP_BR.mask}}', '—', 'канал до BR-RTR'],
-  ['HQ-RTR', '{{IF_HQRTR_WAN}}', '{{HQ_RTR_WAN.ip}}', '{{HQ_RTR_WAN.mask}}', '—', 'шлюз в интернет для HQ'],
-  ['HQ-RTR', '{{IF_HQRTR_LAN}}.{{VLAN_SRV}}', '{{HQ_RTR_V100.ip}}', '{{HQ_RTR_V100.mask}}', '{{VLAN_SRV}}', 'серверы HQ'],
-  ['HQ-RTR', '{{IF_HQRTR_LAN}}.{{VLAN_CLI}}', '{{HQ_RTR_V200.ip}}', '{{HQ_RTR_V200.mask}}', '{{VLAN_CLI}}', 'клиенты HQ, DHCP-сервер'],
-  ['HQ-RTR', '{{IF_HQRTR_LAN}}.{{VLAN_MGT}}', '{{HQ_RTR_V999.ip}}', '{{HQ_RTR_V999.mask}}', '{{VLAN_MGT}}', 'управление'],
-  ['HQ-RTR', 'gre1', '{{GRE_HQ.ip}}', '{{GRE_HQ.mask}}', '—', 'туннель до BR-RTR'],
-  ['BR-RTR', '{{IF_BRRTR_WAN}}', '{{BR_RTR_WAN.ip}}', '{{BR_RTR_WAN.mask}}', '—', 'шлюз в интернет для BR'],
-  ['BR-RTR', '{{IF_BRRTR_LAN}}', '{{BR_RTR_LAN.ip}}', '{{BR_RTR_LAN.mask}}', '—', 'сервер BR'],
-  ['BR-RTR', 'gre1', '{{GRE_BR.ip}}', '{{GRE_BR.mask}}', '—', 'туннель до HQ-RTR'],
-  ['HQ-SRV', '{{IF_HQSRV}}', '{{HQ_SRV.ip}}', '{{HQ_SRV.mask}}', '{{VLAN_SRV}}', 'DNS, веб, RAID, NFS, мониторинг'],
-  ['BR-SRV', '{{IF_BRSRV}}', '{{BR_SRV.ip}}', '{{BR_SRV.mask}}', '—', 'контроллер домена, Docker'],
-  ['HQ-CLI', '{{IF_HQCLI}}', '{{HQ_CLI.ip}}', '{{HQ_CLI.mask}}', '{{VLAN_CLI}}', 'рабочая станция, DHCP-клиент']
+  ['HQ-RTR', '{{HQ_RTR_WAN.ip}}', '{{ISP_HQ.ip}}'],
+  ['BR-RTR', '{{BR_RTR_WAN.ip}}', '{{ISP_BR.ip}}'],
+  ['HQ-SRV', '{{HQ_SRV.ip}}', '{{HQ_RTR_V100.ip}}'],
+  ['HQ-CLI', '{{HQ_CLI.ip}}', '{{HQ_RTR_V200.ip}}'],
+  ['BR-SRV', '{{BR_SRV.ip}}', '{{BR_FW_LAN.ip}}'],
+  ['BR-FW', '{{BR_FW_UP.ip}}', '{{BR_RTR_WAN.ip}}']
 ];
+window.DX_ADDR_HEADERS = ['Имя устройства', 'IP-адрес', 'Шлюз по умолчанию'];
+
+/* Детализация по интерфейсам — для себя, чтобы не путаться */
+window.DX_IFACE = [
+  ['ISP', '{{IF_ISP_WAN}}', 'DHCP', '—', 'выход в Internet'],
+  ['ISP', '{{IF_ISP_HQ}}', '{{ISP_HQ.ip}}', '{{ISP_HQ.mask}}', 'сеть 172.16.1.0/28 к HQ-RTR'],
+  ['ISP', '{{IF_ISP_BR}}', '{{ISP_BR.ip}}', '{{ISP_BR.mask}}', 'сеть 172.16.2.0/28 к BR-RTR'],
+  ['HQ-RTR', '{{IF_HQRTR_WAN}}', '{{HQ_RTR_WAN.ip}}', '{{HQ_RTR_WAN.mask}}', 'к ISP'],
+  ['HQ-RTR', '{{IF_HQRTR_LAN}}.{{VLAN_SRV}}', '{{HQ_RTR_V100.ip}}', '{{HQ_RTR_V100.mask}}', 'VLAN 100, ≤32 хоста'],
+  ['HQ-RTR', '{{IF_HQRTR_LAN}}.{{VLAN_CLI}}', '{{HQ_RTR_V200.ip}}', '{{HQ_RTR_V200.mask}}', 'VLAN 200, ≤16 хостов'],
+  ['HQ-RTR', '{{IF_HQRTR_LAN}}.{{VLAN_MGT}}', '{{HQ_RTR_V999.ip}}', '{{HQ_RTR_V999.mask}}', 'VLAN 999, ≤8 хостов'],
+  ['HQ-RTR', 'gre1', '{{GRE_HQ.ip}}', '{{GRE_HQ.mask}}', 'туннель из 10.10.10.0/24'],
+  ['BR-RTR', '{{IF_BRRTR_WAN}}', '{{BR_RTR_WAN.ip}}', '{{BR_RTR_WAN.mask}}', 'к ISP'],
+  ['BR-RTR', '{{IF_BRRTR_FW}}', '{{BR_RTR_FW.ip}}', '{{BR_RTR_FW.mask}}', 'FW-NET, минимальная маска'],
+  ['BR-RTR', 'gre1', '{{GRE_BR.ip}}', '{{GRE_BR.mask}}', 'туннель до HQ-RTR'],
+  ['BR-FW', '{{IF_BRFW_UP}}', '{{BR_FW_UP.ip}}', '{{BR_FW_UP.mask}}', 'к BR-RTR, участник OSPF'],
+  ['BR-FW', '{{IF_BRFW_LAN}}', '{{BR_FW_LAN.ip}}', '{{BR_FW_LAN.mask}}', 'BR-NET за экраном'],
+  ['HQ-SRV', '{{IF_HQSRV}}', '{{HQ_SRV.ip}}', '{{HQ_SRV.mask}}', 'DNS, веб, RAID, NFS, ЦС, atop'],
+  ['BR-SRV', '{{IF_BRSRV}}', '{{BR_SRV.ip}}', '{{BR_SRV.mask}}', 'Samba DC, Ansible, Docker'],
+  ['HQ-CLI', '{{IF_HQCLI}}', '{{HQ_CLI.ip}}', '{{HQ_CLI.mask}}', 'DHCP-клиент, доменный']
+];
+window.DX_IFACE_HEADERS = ['Узел', 'Интерфейс', 'Адрес', 'Маска', 'Назначение'];
+
+/* Таблица 3 из КИМа — записи DNS */
+window.DX_DNS = [
+  ['HQ-RTR', 'hq-rtr.{{DOMAIN}}', 'A'],
+  ['BR-RTR', 'br-rtr.{{DOMAIN}}', 'A'],
+  ['BR-FW', 'br-fw.{{DOMAIN}}', 'A'],
+  ['HQ-SRV', 'hq-srv.{{DOMAIN}}', 'A, PTR'],
+  ['HQ-CLI', 'hq-cli.{{DOMAIN}}', 'A'],
+  ['BR-SRV', 'br-srv.{{DOMAIN}}', 'A, PTR'],
+  ['ISP (интерфейс в сторону HQ-RTR)', 'docker.{{DOMAIN}}', 'A'],
+  ['ISP (интерфейс в сторону BR-RTR)', 'web.{{DOMAIN}}', 'A']
+];
+window.DX_DNS_HEADERS = ['Устройство', 'Запись', 'Тип'];
 
 window.DX_TASKS = [];
 
-/* ==================== МОДУЛЬ 1 ==================== */
+/* ==================== ЗАДАНИЕ 1 ==================== */
 
 window.DX_TASKS.push(
   {
-    module: 1, num: 1, title: 'Имена хостов на всех узлах', devices: ALL6, time: '5 мин',
-    why: 'Каждый узел должен иметь FQDN вида имя.домен. Эксперт проверяет это первой командой, а без корректного имени не заведутся Samba AD и сертификаты. В ALT hostnamectl пишет имя в /etc/hostname и применяет сразу; exec bash обновляет приглашение оболочки без перелогина.',
-    steps: hsteps('Задать полное имя узла', 'exec bash'),
-    check: [
-      { dev: 'любой узел', cmd: 'hostname -f', expect: 'выводится полное имя, например hq-rtr.{{DOMAIN}}' },
-      { dev: 'любой узел', cmd: 'cat /etc/hostname', expect: 'то же имя' }
-    ],
-    report: [{ req: 'пункт отчёта по именам', cmd: 'hostname -f' }],
-    pitfall: 'Имя задают без доменной части (просто HQ-RTR) — тогда Kerberos/Samba при провизионировании ругается на не-FQDN. Ещё ошибка: hostnamectl выполнили, но не сделали exec bash, и в отчёт попадает старый prompt.'
-  },
-  {
-    module: 1, num: 2, title: 'IP-адресация по VLSM', devices: ['ISP', 'HQ-RTR', 'BR-RTR', 'HQ-SRV', 'BR-SRV', 'HQ-CLI'], time: '12 мин',
-    why: 'VLSM — нарезка сети подсетями разной ёмкости: не берём /24 «на всякий случай», а подбираем маску по числу хостов. Таблица адресов в отчёте обязательна, поэтому адреса сначала выписываем, потом настраиваем. В ALT Linux два равноправных способа: файлы /etc/net/ifaces (классика дистрибутива) и nmcli, если стоит NetworkManager.',
+    module: 1, num: 1, title: 'Имена устройств и расчёт IPv4-адресации (VLSM)', devices: ALL7, time: '20 мин',
+    why: 'Пункт 1 объединяет два требования: FQDN на каждом узле и адресация по ВLSM с жёсткими рамками ёмкости. Маску считают по формуле 2^n − 2: ≤32 хостов → /27, ≤16 → /28, ≤8 → /29, два адреса → /30. Сети берут из приватного диапазона RFC 1918. Сведения заносят в Таблицу 2 бланка, записи имён — в Таблицу 3.',
     steps: [
+      { dev: 'ISP', text: 'Имя узла', cmd: 'hostnamectl set-hostname isp.{{DOMAIN}}\nexec bash' },
+      { dev: 'HQ-RTR', text: 'Имя узла', cmd: 'hostnamectl set-hostname hq-rtr.{{DOMAIN}}\nexec bash' },
+      { dev: 'BR-RTR', text: 'Имя узла', cmd: 'hostnamectl set-hostname br-rtr.{{DOMAIN}}\nexec bash' },
+      { dev: 'BR-FW', text: 'Имя узла', cmd: 'hostnamectl set-hostname br-fw.{{DOMAIN}}\nexec bash' },
+      { dev: 'HQ-SRV', text: 'Имя узла', cmd: 'hostnamectl set-hostname hq-srv.{{DOMAIN}}\nexec bash' },
+      { dev: 'BR-SRV', text: 'Имя узла', cmd: 'hostnamectl set-hostname br-srv.{{DOMAIN}}\nexec bash' },
+      { dev: 'HQ-CLI', text: 'Имя узла', cmd: 'hostnamectl set-hostname hq-cli.{{DOMAIN}}\nexec bash' },
       {
-        dev: 'ISP', text: 'WAN — получить адрес по DHCP',
+        dev: 'HQ-RTR', text: 'Внутренний адрес VLAN 100 (SRV-NET, не более 32 адресов → /27)',
         cmd: {
-          alt: 'rm -rf /etc/net/ifaces/{{IF_ISP_WAN}}\nmkdir -p /etc/net/ifaces/{{IF_ISP_WAN}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_ISP_WAN}}/options\necho "dhcp" > /etc/net/ifaces/{{IF_ISP_WAN}}/ipv4address\nsystemctl restart network',
-          nm: 'nmcli con mod "{{IF_ISP_WAN}}" ipv4.method auto\nnmcli con up "{{IF_ISP_WAN}}"'
+          alt: 'mkdir -p /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_SRV}}\nprintf "TYPE=vlan\\nHOST={{IF_HQRTR_LAN}}\\nVID={{VLAN_SRV}}\\n" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_SRV}}/options\necho "{{HQ_RTR_V100}}" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_SRV}}/ipv4address',
+          nm: 'nmcli con add type vlan con-name vlan{{VLAN_SRV}} dev {{IF_HQRTR_LAN}} id {{VLAN_SRV}} ipv4.addresses {{HQ_RTR_V100}} ipv4.method manual\nnmcli con up vlan{{VLAN_SRV}}'
         }
       },
       {
-        dev: 'ISP', text: 'Канал в сторону HQ-RTR',
+        dev: 'HQ-RTR', text: 'VLAN 200 (CLI-NET, не более 16 адресов → /28)',
         cmd: {
-          alt: 'mkdir -p /etc/net/ifaces/{{IF_ISP_HQ}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_ISP_HQ}}/options\necho "{{ISP_HQ}}" > /etc/net/ifaces/{{IF_ISP_HQ}}/ipv4address\nsystemctl restart network',
-          nm: 'nmcli con mod "{{IF_ISP_HQ}}" ipv4.addresses {{ISP_HQ}} ipv4.method manual\nnmcli con up "{{IF_ISP_HQ}}"'
+          alt: 'mkdir -p /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_CLI}}\nprintf "TYPE=vlan\\nHOST={{IF_HQRTR_LAN}}\\nVID={{VLAN_CLI}}\\n" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_CLI}}/options\necho "{{HQ_RTR_V200}}" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_CLI}}/ipv4address',
+          nm: 'nmcli con add type vlan con-name vlan{{VLAN_CLI}} dev {{IF_HQRTR_LAN}} id {{VLAN_CLI}} ipv4.addresses {{HQ_RTR_V200}} ipv4.method manual\nnmcli con up vlan{{VLAN_CLI}}'
         }
       },
       {
-        dev: 'ISP', text: 'Канал в сторону BR-RTR',
+        dev: 'HQ-RTR', text: 'VLAN 999 (управление, не более 8 адресов → /29)',
         cmd: {
-          alt: 'mkdir -p /etc/net/ifaces/{{IF_ISP_BR}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_ISP_BR}}/options\necho "{{ISP_BR}}" > /etc/net/ifaces/{{IF_ISP_BR}}/ipv4address\nsystemctl restart network',
-          nm: 'nmcli con mod "{{IF_ISP_BR}}" ipv4.addresses {{ISP_BR}} ipv4.method manual\nnmcli con up "{{IF_ISP_BR}}"'
+          alt: 'mkdir -p /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_MGT}}\nprintf "TYPE=vlan\\nHOST={{IF_HQRTR_LAN}}\\nVID={{VLAN_MGT}}\\n" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_MGT}}/options\necho "{{HQ_RTR_V999}}" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_MGT}}/ipv4address\nsystemctl restart network',
+          nm: 'nmcli con add type vlan con-name vlan{{VLAN_MGT}} dev {{IF_HQRTR_LAN}} id {{VLAN_MGT}} ipv4.addresses {{HQ_RTR_V999}} ipv4.method manual\nnmcli con up vlan{{VLAN_MGT}}'
         }
       },
       {
-        dev: 'HQ-RTR', text: 'WAN-интерфейс: адрес, шлюз по умолчанию, DNS',
+        dev: 'BR-RTR', text: 'Интерфейс в сторону BR-FW: сеть с минимально возможной маской → /30',
         cmd: {
-          alt: 'rm -rf /etc/net/ifaces/{{IF_HQRTR_WAN}}\nmkdir -p /etc/net/ifaces/{{IF_HQRTR_WAN}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_HQRTR_WAN}}/options\necho "{{HQ_RTR_WAN}}" > /etc/net/ifaces/{{IF_HQRTR_WAN}}/ipv4address\necho "default via {{ISP_HQ.ip}}" > /etc/net/ifaces/{{IF_HQRTR_WAN}}/ipv4route\necho "nameserver {{EXT_DNS}}" > /etc/net/ifaces/{{IF_HQRTR_WAN}}/resolv.conf\nsystemctl restart network',
-          nm: 'nmcli con mod "{{IF_HQRTR_WAN}}" ipv4.addresses {{HQ_RTR_WAN}} ipv4.gateway {{ISP_HQ.ip}} ipv4.dns "{{EXT_DNS}}" ipv4.method manual\nnmcli con up "{{IF_HQRTR_WAN}}"'
+          alt: `mkdir -p /etc/net/ifaces/{{IF_BRRTR_FW}}
+echo "TYPE=eth" > /etc/net/ifaces/{{IF_BRRTR_FW}}/options
+echo "{{BR_RTR_FW}}" > /etc/net/ifaces/{{IF_BRRTR_FW}}/ipv4address
+systemctl restart network`,
+          nm: 'nmcli con mod "{{IF_BRRTR_FW}}" ipv4.addresses {{BR_RTR_FW}} ipv4.method manual\nnmcli con up "{{IF_BRRTR_FW}}"'
         }
       },
       {
-        dev: 'BR-RTR', text: 'WAN-интерфейс: адрес, шлюз, DNS',
+        dev: 'BR-FW', text: 'Uplink к BR-RTR (вторая половина сети /30)',
         cmd: {
-          alt: 'rm -rf /etc/net/ifaces/{{IF_BRRTR_WAN}}\nmkdir -p /etc/net/ifaces/{{IF_BRRTR_WAN}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_BRRTR_WAN}}/options\necho "{{BR_RTR_WAN}}" > /etc/net/ifaces/{{IF_BRRTR_WAN}}/ipv4address\necho "default via {{ISP_BR.ip}}" > /etc/net/ifaces/{{IF_BRRTR_WAN}}/ipv4route\necho "nameserver {{EXT_DNS}}" > /etc/net/ifaces/{{IF_BRRTR_WAN}}/resolv.conf\nsystemctl restart network',
-          nm: 'nmcli con mod "{{IF_BRRTR_WAN}}" ipv4.addresses {{BR_RTR_WAN}} ipv4.gateway {{ISP_BR.ip}} ipv4.dns "{{EXT_DNS}}" ipv4.method manual\nnmcli con up "{{IF_BRRTR_WAN}}"'
+          alt: `rm -rf /etc/net/ifaces/{{IF_BRFW_UP}}
+mkdir -p /etc/net/ifaces/{{IF_BRFW_UP}}
+echo "TYPE=eth" > /etc/net/ifaces/{{IF_BRFW_UP}}/options
+echo "{{BR_FW_UP}}" > /etc/net/ifaces/{{IF_BRFW_UP}}/ipv4address
+echo "default via {{BR_RTR_FW.ip}}" > /etc/net/ifaces/{{IF_BRFW_UP}}/ipv4route
+systemctl restart network`,
+          nm: 'nmcli con mod "{{IF_BRFW_UP}}" ipv4.addresses {{BR_FW_UP}} ipv4.gateway {{BR_RTR_FW.ip}} ipv4.method manual\nnmcli con up "{{IF_BRFW_UP}}"'
         }
       },
       {
-        dev: 'BR-RTR', text: 'Внутренний интерфейс к BR-SRV',
+        dev: 'BR-FW', text: 'Интерфейс в BR-NET: сеть не более 16 адресов → /28',
         cmd: {
-          alt: 'mkdir -p /etc/net/ifaces/{{IF_BRRTR_LAN}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_BRRTR_LAN}}/options\necho "{{BR_RTR_LAN}}" > /etc/net/ifaces/{{IF_BRRTR_LAN}}/ipv4address\nsystemctl restart network',
-          nm: 'nmcli con mod "{{IF_BRRTR_LAN}}" ipv4.addresses {{BR_RTR_LAN}} ipv4.method manual\nnmcli con up "{{IF_BRRTR_LAN}}"'
-        }
-      },
-      {
-        dev: 'HQ-SRV', text: 'Адрес в VLAN серверов, шлюз на HQ-RTR, DNS на себя',
-        cmd: {
-          alt: 'rm -rf /etc/net/ifaces/{{IF_HQSRV}}\nmkdir -p /etc/net/ifaces/{{IF_HQSRV}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_HQSRV}}/options\necho "{{HQ_SRV}}" > /etc/net/ifaces/{{IF_HQSRV}}/ipv4address\necho "default via {{HQ_RTR_V100.ip}}" > /etc/net/ifaces/{{IF_HQSRV}}/ipv4route\necho "nameserver {{HQ_SRV.ip}}" > /etc/net/ifaces/{{IF_HQSRV}}/resolv.conf\nsystemctl restart network',
-          nm: 'nmcli con mod "{{IF_HQSRV}}" ipv4.addresses {{HQ_SRV}} ipv4.gateway {{HQ_RTR_V100.ip}} ipv4.dns "{{HQ_SRV.ip}}" ipv4.method manual\nnmcli con up "{{IF_HQSRV}}"'
+          alt: `mkdir -p /etc/net/ifaces/{{IF_BRFW_LAN}}
+echo "TYPE=eth" > /etc/net/ifaces/{{IF_BRFW_LAN}}/options
+echo "{{BR_FW_LAN}}" > /etc/net/ifaces/{{IF_BRFW_LAN}}/ipv4address
+systemctl restart network
+ip -c -br a`,
+          nm: 'nmcli con mod "{{IF_BRFW_LAN}}" ipv4.addresses {{BR_FW_LAN}} ipv4.method manual\nnmcli con up "{{IF_BRFW_LAN}}"'
         },
-        note: 'Если сервер сам крутит DNS (BIND или Samba AD), в resolv.conf указываем 127.0.0.1 — иначе будут долгие таймауты при разборе имён.'
+        note: 'BR-SRV смотрит шлюзом на BR-FW ({{BR_FW_LAN.ip}}), а не на BR-RTR: между ними экран, и иначе трафик из BR-NET в HQ-NET пойдёт в обход фильтрующего узла.'
       },
       {
-        dev: 'BR-SRV', text: 'Адрес в сети BR, шлюз на BR-RTR',
+        dev: 'HQ-SRV', text: 'Адрес в VLAN 100, шлюз на HQ-RTR',
         cmd: {
-          alt: 'rm -rf /etc/net/ifaces/{{IF_BRSRV}}\nmkdir -p /etc/net/ifaces/{{IF_BRSRV}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_BRSRV}}/options\necho "{{BR_SRV}}" > /etc/net/ifaces/{{IF_BRSRV}}/ipv4address\necho "default via {{BR_RTR_LAN.ip}}" > /etc/net/ifaces/{{IF_BRSRV}}/ipv4route\necho "nameserver {{EXT_DNS}}" > /etc/net/ifaces/{{IF_BRSRV}}/resolv.conf\nsystemctl restart network',
-          nm: 'nmcli con mod "{{IF_BRSRV}}" ipv4.addresses {{BR_SRV}} ipv4.gateway {{BR_RTR_LAN.ip}} ipv4.dns "{{EXT_DNS}}" ipv4.method manual\nnmcli con up "{{IF_BRSRV}}"'
+          alt: `rm -rf /etc/net/ifaces/{{IF_HQSRV}}
+mkdir -p /etc/net/ifaces/{{IF_HQSRV}}
+echo "TYPE=eth" > /etc/net/ifaces/{{IF_HQSRV}}/options
+echo "{{HQ_SRV}}" > /etc/net/ifaces/{{IF_HQSRV}}/ipv4address
+echo "default via {{HQ_RTR_V100.ip}}" > /etc/net/ifaces/{{IF_HQSRV}}/ipv4route
+systemctl restart network`,
+          nm: 'nmcli con mod "{{IF_HQSRV}}" ipv4.addresses {{HQ_SRV}} ipv4.gateway {{HQ_RTR_V100.ip}} ipv4.method manual\nnmcli con up "{{IF_HQSRV}}"'
         }
       },
       {
-        dev: 'HQ-CLI', text: 'Клиент — пока в DHCP, адрес придёт в задании 9',
+        dev: 'BR-SRV', text: 'Адрес в BR-NET за экраном, шлюз на BR-FW',
+        cmd: {
+          alt: `rm -rf /etc/net/ifaces/{{IF_BRSRV}}
+mkdir -p /etc/net/ifaces/{{IF_BRSRV}}
+echo "TYPE=eth" > /etc/net/ifaces/{{IF_BRSRV}}/options
+echo "{{BR_SRV}}" > /etc/net/ifaces/{{IF_BRSRV}}/ipv4address
+echo "default via {{BR_FW_LAN.ip}}" > /etc/net/ifaces/{{IF_BRSRV}}/ipv4route
+systemctl restart network`,
+          nm: 'nmcli con mod "{{IF_BRSRV}}" ipv4.addresses {{BR_SRV}} ipv4.gateway {{BR_FW_LAN.ip}} ipv4.method manual\nnmcli con up "{{IF_BRSRV}}"'
+        }
+      },
+      {
+        dev: 'HQ-CLI', text: 'Пока DHCP, адрес придёт в пункте 9',
         cmd: {
           alt: 'echo "dhcp" > /etc/net/ifaces/{{IF_HQCLI}}/ipv4address\nsystemctl restart network',
           nm: 'nmcli con mod "{{IF_HQCLI}}" ipv4.method auto\nnmcli con up "{{IF_HQCLI}}"'
@@ -179,108 +228,180 @@ window.DX_TASKS.push(
       }
     ],
     check: [
-      { dev: 'любой узел', cmd: 'ip -c -br a', expect: 'интерфейсы UP, адреса соответствуют таблице' },
-      { dev: 'HQ-RTR', cmd: 'ip route', expect: 'есть default via {{ISP_HQ.ip}}' },
-      { dev: 'HQ-RTR', cmd: 'ping -c3 {{ISP_HQ.ip}}', expect: '0% потерь' }
+      { dev: 'любой узел', cmd: 'hostname -f', expect: 'полное имя вида br-fw.{{DOMAIN}}' },
+      { dev: 'любой узел', cmd: 'ip -c -br a', expect: 'адрес и маска соответствуют Таблице 2' },
+      { dev: 'HQ-RTR', cmd: 'ip -c r', expect: 'есть default via {{ISP_HQ.ip}}' }
     ],
-    report: [{ req: 'адресация', cmd: 'ip -c -br a\nip route' }],
-    pitfall: 'Маска меньше, чем нужно под число хостов: в /29 поместится только 6 адресов, а клиентов 10. Проверять по формуле 2^n − 2. Вторая ошибка — забыть default route на роутере: пинг внутри сети есть, в интернет нет.'
+    report: [
+      { req: 'Таблица 2', cmd: 'ip -c -br a\nip route', text: 'сведения об адресах заносят в Таблицу 2 бланка, пример оформления — Приложение 3' }
+    ],
+    pitfall: 'Типичный проигрыш на этом пункте — маска «на глаз»: VLAN 200 с /27 формально даёт 30 адресов, а требуется не более 16, и эксперт снимает балл за неверный расчёт VLSM. И вторая ошибка: у HQ-RTR три VLAN-подынтерфейса на ОДНОМ адаптере (пункт 4), отдельный порт на каждый VLAN делать нельзя.'
   },
   {
-    module: 1, num: 3, title: 'Учётные записи sshuser и net_admin', devices: RTRS.concat(SRVS), time: '6 мин',
-    why: 'Под экзаменом проверяют разделение ролей: на серверах работает sshuser (ему потом поднимут SSH на нестандартный порт), на маршрутизаторах — net_admin. Обоих добавляют в группу wheel (в ALT это право на su/sudo) и выдают NOPASSWD-sudo, чтобы скрипты отчёта проходили без ввода пароля.',
+    module: 1, num: 2, title: 'ISP: доступ в Интернет, адресация каналов и динамическая трансляция портов', devices: ['ISP'], time: '10 мин',
+    why: 'ISP — это «провайдер»: вверх он получает адрес по DHCP от магистрального канала, вниз смотрит в две фиксированные сети 172.16.1.0/28 (к HQ-RTR) и 172.16.2.0/28 (к BR-RTR), и именно на нём выполняется динамическая трансляция портов (SNAT/MASQUERADE), чтобы оба офиса вышли в Интернет.',
     steps: [
       {
-        dev: 'HQ-SRV', text: 'Пользователь с UID из года экзамена',
-        cmd: 'useradd -u {{SSH_PORT}} -m -s /bin/bash sshuser\necho "sshuser:{{PASS}}" | chpasswd\nusermod -aG wheel sshuser\necho "sshuser ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/sshuser\nchmod 440 /etc/sudoers.d/sshuser'
+        dev: 'ISP', text: 'WAN — адрес по DHCP от магистрального провайдера',
+        cmd: {
+          alt: 'rm -rf /etc/net/ifaces/{{IF_ISP_WAN}}\nmkdir -p /etc/net/ifaces/{{IF_ISP_WAN}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_ISP_WAN}}/options\necho "dhcp" > /etc/net/ifaces/{{IF_ISP_WAN}}/ipv4address\nsystemctl restart network',
+          nm: 'nmcli con mod "{{IF_ISP_WAN}}" ipv4.method auto\nnmcli con up "{{IF_ISP_WAN}}"'
+        }
       },
       {
-        dev: 'BR-SRV', text: 'Тот же пользователь',
-        cmd: 'useradd -u {{SSH_PORT}} -m -s /bin/bash sshuser\necho "sshuser:{{PASS}}" | chpasswd\nusermod -aG wheel sshuser\necho "sshuser ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/sshuser\nchmod 440 /etc/sudoers.d/sshuser'
+        dev: 'ISP', text: 'Канал в сторону HQ-RTR: сеть 172.16.1.0/28',
+        cmd: {
+          alt: 'mkdir -p /etc/net/ifaces/{{IF_ISP_HQ}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_ISP_HQ}}/options\necho "{{ISP_HQ}}" > /etc/net/ifaces/{{IF_ISP_HQ}}/ipv4address',
+          nm: 'nmcli con mod "{{IF_ISP_HQ}}" ipv4.addresses {{ISP_HQ}} ipv4.method manual\nnmcli con up "{{IF_ISP_HQ}}"'
+        }
       },
       {
-        dev: 'HQ-RTR', text: 'Сетевой администратор',
-        cmd: 'useradd -m -s /bin/bash net_admin\necho "net_admin:{{PASS}}" | chpasswd\nusermod -aG wheel net_admin\necho "net_admin ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/net_admin\nchmod 440 /etc/sudoers.d/net_admin'
+        dev: 'ISP', text: 'Канал в сторону BR-RTR: сеть 172.16.2.0/28',
+        cmd: {
+          alt: 'mkdir -p /etc/net/ifaces/{{IF_ISP_BR}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_ISP_BR}}/options\necho "{{ISP_BR}}" > /etc/net/ifaces/{{IF_ISP_BR}}/ipv4address\nsystemctl restart network',
+          nm: 'nmcli con mod "{{IF_ISP_BR}}" ipv4.addresses {{ISP_BR}} ipv4.method manual\nnmcli con up "{{IF_ISP_BR}}"'
+        }
       },
       {
-        dev: 'BR-RTR', text: 'Сетевой администратор',
-        cmd: 'useradd -m -s /bin/bash net_admin\necho "net_admin:{{PASS}}" | chpasswd\nusermod -aG wheel net_admin\necho "net_admin ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/net_admin\nchmod 440 /etc/sudoers.d/net_admin'
+        dev: 'ISP', text: 'Маршрут по умолчанию и DNS (если требуется заданием)',
+        cmd: 'cat /etc/resolv.conf\nip route | grep default'
+      },
+      {
+        dev: 'ISP', text: 'Динамическая трансляция портов для HQ-RTR и BR-RTR',
+        cmd: `echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.conf
+sysctl -p
+apt-get install -y iptables iptables-service
+iptables -t nat -A POSTROUTING -o {{IF_ISP_WAN}} -j MASQUERADE
+service iptables save
+systemctl enable --now iptables`
+      },
+      {
+        dev: 'HQ-RTR', text: 'Шлюз на ISP и проверка канала',
+        cmd: {
+          alt: `rm -rf /etc/net/ifaces/{{IF_HQRTR_WAN}}
+mkdir -p /etc/net/ifaces/{{IF_HQRTR_WAN}}
+echo "TYPE=eth" > /etc/net/ifaces/{{IF_HQRTR_WAN}}/options
+echo "{{HQ_RTR_WAN}}" > /etc/net/ifaces/{{IF_HQRTR_WAN}}/ipv4address
+echo "default via {{ISP_HQ.ip}}" > /etc/net/ifaces/{{IF_HQRTR_WAN}}/ipv4route
+echo "nameserver {{EXT_DNS}}" > /etc/net/ifaces/{{IF_HQRTR_WAN}}/resolv.conf
+systemctl restart network
+ping -c3 {{ISP_HQ.ip}}`,
+          nm: 'nmcli con mod "{{IF_HQRTR_WAN}}" ipv4.addresses {{HQ_RTR_WAN}} ipv4.gateway {{ISP_HQ.ip}} ipv4.dns "{{EXT_DNS}}" ipv4.method manual\nnmcli con up "{{IF_HQRTR_WAN}}"\nping -c3 {{ISP_HQ.ip}}'
+        }
+      },
+      {
+        dev: 'BR-RTR', text: 'Шлюз на ISP и проверка канала',
+        cmd: {
+          alt: `rm -rf /etc/net/ifaces/{{IF_BRRTR_WAN}}
+mkdir -p /etc/net/ifaces/{{IF_BRRTR_WAN}}
+echo "TYPE=eth" > /etc/net/ifaces/{{IF_BRRTR_WAN}}/options
+echo "{{BR_RTR_WAN}}" > /etc/net/ifaces/{{IF_BRRTR_WAN}}/ipv4address
+echo "default via {{ISP_BR.ip}}" > /etc/net/ifaces/{{IF_BRRTR_WAN}}/ipv4route
+echo "nameserver {{EXT_DNS}}" > /etc/net/ifaces/{{IF_BRRTR_WAN}}/resolv.conf
+systemctl restart network
+ping -c3 {{ISP_BR.ip}}`,
+          nm: 'nmcli con mod "{{IF_BRRTR_WAN}}" ipv4.addresses {{BR_RTR_WAN}} ipv4.gateway {{ISP_BR.ip}} ipv4.dns "{{EXT_DNS}}" ipv4.method manual\nnmcli con up "{{IF_BRRTR_WAN}}"\nping -c3 {{ISP_BR.ip}}'
+        }
       }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'id sshuser', expect: 'uid={{SSH_PORT}}(sshuser) ... groups=...,wheel' },
+      { dev: 'ISP', cmd: 'iptables -t nat -L POSTROUTING -n -v', expect: 'правило MASQUERADE на WAN-интерфейс' },
+      { dev: 'HQ-RTR', cmd: 'ping -c3 8.8.8.8', expect: 'Интернет есть' },
+      { dev: 'BR-RTR', cmd: 'ping -c3 8.8.8.8', expect: 'и со стороны BR' }
+    ],
+    report: [{ req: 'пункт 2', cmd: 'ip -c -br a\niptables -t nat -L POSTROUTING -n -v\nping -c4 8.8.8.8' }],
+    pitfall: 'Забывают включить ip_forward на ISP — тогда офисы пингуют самого провайдера, но в Интернет не выходят. И ставят MASQUERADE на внутренний интерфейс (-i вместо -o): адрес не подменяется, симметричный ответ не возвращается.'
+  },
+  {
+    module: 1, num: 3, title: 'Локальные учётные записи sshuser и net_admin', devices: RTRS.concat(SRVS), time: '8 мин',
+    why: 'По КИМу: sshuser — на серверах HQ-SRV и BR-SRV с UID 2027 и правом sudo без пароля; net_admin — на маршрутизаторах HQ-RTR и BR-RTR (на Linux тоже sudo без пароля; в варианте EcoRouter ему дают максимальные привилегии, но мы ведём Linux).',
+    steps: SRVS.map(function (d) {
+      return {
+        dev: d, text: 'Пользователь sshuser, UID 2027',
+        cmd: `useradd -u {{SSH_UID}} -m -s /bin/bash sshuser
+echo "sshuser:{{PASS}}" | chpasswd
+usermod -aG wheel sshuser
+echo "sshuser ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/sshuser
+chmod 440 /etc/sudoers.d/sshuser`
+      };
+    }).concat(RTRS.map(function (d) {
+      return {
+        dev: d, text: 'Пользователь net_admin',
+        cmd: `useradd -m -s /bin/bash net_admin
+echo "net_admin:{{PASS}}" | chpasswd
+usermod -aG wheel net_admin
+echo "net_admin ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/net_admin
+chmod 440 /etc/sudoers.d/net_admin`
+      };
+    })),
+    check: [
+      { dev: 'HQ-SRV', cmd: 'id sshuser', expect: 'uid={{SSH_UID}}(sshuser) ... wheel' },
       { dev: 'HQ-RTR', cmd: 'sudo -l -U net_admin', expect: '(ALL) NOPASSWD: ALL' }
     ],
-    report: [{ req: 'пользователи', cmd: 'id sshuser\nid net_admin' }],
-    pitfall: 'Файл в /etc/sudoers.d/ без chmod 440 или с точкой в имени (sshuser.tmp) — sudo его игнорирует либо ломается. Правка /etc/sudoers руками без visudo иногда полностью отбирает sudo на машине.'
+    report: [{ req: 'пункт 3', cmd: 'id sshuser\nid net_admin\nsudo -l -U net_admin' }],
+    pitfall: 'UID ставят 2026 по привычке прошлого года — в этом КИМе идентификатор 2027, и это отдельный проверяемый критерий. Файл в /etc/sudoers.d/ без chmod 440 sudo не читает.'
   },
   {
-    module: 1, num: 4, title: 'VLAN на HQ-RTR (router-on-a-stick)', devices: ['HQ-RTR', 'HQ-SRV'], time: '8 мин',
-    why: 'Один физический интерфейс HQ-RTR несёт несколько логических сетей: на нём поднимаются подынтерфейсы с тегами 802.1Q. HQ-RTR при этом и есть «роутер на палочке» — он маршрутизирует трафик между VLAN. На стенде без управляемого коммутатора теги разводит гипервизор (в Proxmox — VLAN Tag на адаптере ВМ).',
+    module: 1, num: 4, title: 'Коммутация в сегменте HQ: VLAN 100 / 200 / 999 с одного адаптера', devices: ['HQ-RTR', 'HQ-SRV', 'HQ-CLI', 'HQ-SW'], time: '12 мин',
+    why: 'Требование КИМа жёсткое: маршрутизация между всеми тремя VLAN на HQ-RTR должна идти через ОДИН сетевой адаптер ВМ (или один физический порт) — классический router-on-a-stick. HQ-SW при этом должен пропускать тегированный трафик (802.1Q) и отдавать портам сервера и клиента свои VLAN.',
     steps: [
       {
-        dev: 'HQ-RTR', text: 'Поднять транк-интерфейс',
+        dev: 'HQ-RTR', text: 'Поднять транк-адаптер без адреса',
         cmd: {
           alt: 'mkdir -p /etc/net/ifaces/{{IF_HQRTR_LAN}}\necho "TYPE=eth" > /etc/net/ifaces/{{IF_HQRTR_LAN}}/options\nip link set {{IF_HQRTR_LAN}} up',
-          nm: 'nmcli con mod "{{IF_HQRTR_LAN}}" ipv4.method disabled connection.autoconnect yes\nnmcli con up "{{IF_HQRTR_LAN}}"'
-        }
+          nm: 'nmcli con mod "{{IF_HQRTR_LAN}}" ipv4.method disabled\nnmcli con up "{{IF_HQRTR_LAN}}"'
+        },
+        note: 'Адреса подынтерфейсов VLAN уже проставлены в пункте 1 — здесь важно, что на базовом {{IF_HQRTR_LAN}} своего IPv4 нет.'
       },
       {
-        dev: 'HQ-RTR', text: 'VLAN серверов',
-        cmd: {
-          alt: 'mkdir -p /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_SRV}}\nprintf "TYPE=vlan\\nHOST={{IF_HQRTR_LAN}}\\nVID={{VLAN_SRV}}\\n" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_SRV}}/options\necho "{{HQ_RTR_V100}}" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_SRV}}/ipv4address',
-          nm: 'nmcli con add type vlan con-name vlan{{VLAN_SRV}} dev {{IF_HQRTR_LAN}} id {{VLAN_SRV}} ipv4.addresses {{HQ_RTR_V100}} ipv4.method manual\nnmcli con up vlan{{VLAN_SRV}}'
-        }
+        dev: 'HQ-SW', text: 'Пропустить VLAN: варианты реализации',
+        cmd: 'то есть виртуальный коммутатор в стенде',
+        note: 'В Proxmox роль HQ-SW обычно выполняет linux bridge с vlan-aware=1 (Node → System → Network → Bridge → VLAN aware), тогда тег ставится прямо на адаптере ВМ: HQ-SRV → VLAN Tag {{VLAN_SRV}}, HQ-CLI → VLAN Tag {{VLAN_CLI}}, а адаптер HQ-RTR — без тега (транк). Если в стенде развёрнута отдельная ВМ коммутатора — настраивают порты в её web-интерфейсе: access {{VLAN_SRV}} / access {{VLAN_CLI}} / trunk 100,200,999.'
       },
       {
-        dev: 'HQ-RTR', text: 'VLAN клиентов (здесь будет DHCP)',
-        cmd: {
-          alt: 'mkdir -p /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_CLI}}\nprintf "TYPE=vlan\\nHOST={{IF_HQRTR_LAN}}\\nVID={{VLAN_CLI}}\\n" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_CLI}}/options\necho "{{HQ_RTR_V200}}" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_CLI}}/ipv4address',
-          nm: 'nmcli con add type vlan con-name vlan{{VLAN_CLI}} dev {{IF_HQRTR_LAN}} id {{VLAN_CLI}} ipv4.addresses {{HQ_RTR_V200}} ipv4.method manual\nnmcli con up vlan{{VLAN_CLI}}'
-        }
-      },
-      {
-        dev: 'HQ-RTR', text: 'VLAN управления',
-        cmd: {
-          alt: 'mkdir -p /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_MGT}}\nprintf "TYPE=vlan\\nHOST={{IF_HQRTR_LAN}}\\nVID={{VLAN_MGT}}\\n" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_MGT}}/options\necho "{{HQ_RTR_V999}}" > /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_MGT}}/ipv4address\nsystemctl restart network',
-          nm: 'nmcli con add type vlan con-name vlan{{VLAN_MGT}} dev {{IF_HQRTR_LAN}} id {{VLAN_MGT}} ipv4.addresses {{HQ_RTR_V999}} ipv4.method manual\nnmcli con up vlan{{VLAN_MGT}}'
-        }
-      },
-      {
-        dev: 'HQ-SRV', text: 'Сервер в VLAN — настройки самой ОС не меняются',
+        dev: 'HQ-SRV', text: 'Сервер — без VLAN-настроек в ОС',
         cmd: 'ip -c -br a',
-        note: 'Разтегирование делает HQ-RTR или гипервизор. В Proxmox у ВМ HQ-SRV на адаптере ставим VLAN Tag = {{VLAN_SRV}}, у HQ-CLI — {{VLAN_CLI}}. На самом сервере VLAN-интерфейс создавать не нужно.'
+        note: 'Разтегирование делает коммутатор или bridge. На HQ-SRV остаётся обычный {{IF_HQSRV}} с адресом {{HQ_SRV}} из пункта 1.'
+      },
+      {
+        dev: 'HQ-CLI', text: 'Клиент — тоже без VLAN в ОС',
+        cmd: 'ip -c -br a',
+        note: 'HQ-CLI попадает в VLAN 200 на порту коммутатора; в ОС интерфейс обычный, адрес получит по DHCP в пункте 9.'
       }
     ],
     check: [
-      { dev: 'HQ-RTR', cmd: 'ip -c -br a', expect: 'видны {{IF_HQRTR_LAN}}.{{VLAN_SRV}}, .{{VLAN_CLI}}, .{{VLAN_MGT}} со своими адресами' },
-      { dev: 'HQ-RTR', cmd: 'ping -c3 {{HQ_SRV.ip}}', expect: 'HQ-SRV отвечает через VLAN' }
+      { dev: 'HQ-RTR', cmd: 'ip -c -br a', expect: 'три подынтерфейса .{{VLAN_SRV}} / .{{VLAN_CLI}} / .{{VLAN_MGT}} на одном базовом {{IF_HQRTR_LAN}}' },
+      { dev: 'HQ-RTR', cmd: 'ping -c3 {{HQ_SRV.ip}}', expect: 'VLAN 100 доступен' },
+      { dev: 'HQ-SRV', cmd: 'ping -c3 {{HQ_RTR_V200.ip}}', expect: 'маршрутизация между VLAN работает' }
     ],
-    report: [{ req: 'VLAN', cmd: 'ip -c -br a\nbridge vlan 2>/dev/null | head -20' }],
-    pitfall: 'На транке оставляют свой IPv4-адрес из DHCP — часть тегованных подынтерфейсов «не поднимается». И наоборот: на самих VLAN-интерфейсах забывают ipv4address, тогда ip a показывает их DOWN, DOWN.'
+    report: [{ req: 'пункт 4 — сведения о настройке коммутации', cmd: 'ip -c -br a\ncat /etc/net/ifaces/{{IF_HQRTR_LAN}}.{{VLAN_SRV}}/options' }],
+    pitfall: 'Ставят отдельный адаптер ВМ на каждый VLAN — формально связность есть, но требование «один сетевой адаптер» не выполнено, балл снимут. Второй промах: на HQ-SRV в ОС рисуют VLAN-интерфейс, тогда как тег должен снимать коммутатор/bridge.'
   },
   {
-    module: 1, num: 5, title: 'SSH: нестандартный порт, баннер, ограничение попыток', devices: SRVS, time: '6 мин',
-    why: 'Требование типовое: SSH слушает порт года экзамена, пускает только sshuser, даёт не более 2 попыток и показывает баннер. В ALT конфиг лежит в /etc/openssh/sshd_config (не в /etc/ssh, как в RHEL), а служба называется sshd.',
+    module: 1, num: 5, title: 'Безопасный удалённый доступ: SSH на порт 2027', devices: SRVS, time: '8 мин',
+    why: 'Три проверяемых требования: нестандартный порт 2027, доступ только для sshuser, не более двух попыток входа и баннер «Authorized access only». В ALT Linux конфиг лежит в /etc/openssh/sshd_config (не /etc/ssh), служба — sshd.',
     steps: SRVS.map(function (d) {
-      var iface = d === 'HQ-SRV' ? '{{IF_HQSRV}}' : '{{IF_BRSRV}}';
-      var ip = d === 'HQ-SRV' ? '{{HQ_SRV.ip}}' : '{{BR_SRV.ip}}';
       return {
         dev: d, text: 'Настроить sshd',
-        cmd: 'printf "Port {{SSH_PORT}}\\nAllowUsers sshuser\\nMaxAuthTries 2\\nBanner /etc/openssh/banner\\n" >> /etc/openssh/sshd_config\necho "Authorized access only" > /etc/openssh/banner\nsshd -t\nsystemctl enable --now sshd\nsystemctl restart sshd',
-        note: 'Перед restart убедишься, что sshd -t не ругается: при битом конфиге служба не поднимется и доступ к машине останется только через консоль гипервизора.'
+        cmd: `printf "Port {{SSH_PORT}}\\nAllowUsers sshuser\\nMaxAuthTries 2\\nBanner /etc/openssh/banner\\n" >> /etc/openssh/sshd_config
+echo "Authorized access only" > /etc/openssh/banner
+sshd -t
+systemctl enable --now sshd
+systemctl restart sshd`,
+        note: 'Перед restart — обязательно sshd -t. И держи открытой консоль ВМ: при битом конфиге служба не поднимется, а SSH-доступ ты уже перенёс на другой порт.'
       };
     }),
     check: [
-      { dev: 'HQ-RTR', cmd: 'ssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}', expect: 'запрашивается пароль, виден баннер Authorized access only' },
-      { dev: 'HQ-SRV', cmd: 'ss -tlnp | grep {{SSH_PORT}}', expect: 'sshd слушает {{SSH_PORT}}' }
+      { dev: 'HQ-SRV', cmd: 'ss -tlnp | grep {{SSH_PORT}}', expect: 'sshd слушает {{SSH_PORT}}' },
+      { dev: 'HQ-RTR', cmd: 'ssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}', expect: 'запрашивает пароль и показывает баннер' },
+      { dev: 'HQ-RTR', cmd: 'ssh -p 22 sshuser@{{HQ_SRV.ip}}', expect: 'отказано — стандартный порт закрыт' }
     ],
-    report: [{ req: 'SSH', cmd: 'ss -tlnp | grep sshd\nssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}' }],
-    pitfall: 'Port дописывают в конец файла, а выше уже есть закомментированная строка Port 22 — обычно работает, но если в конфиге есть второй активный Port, sshd слушает оба. Опаснее всего рестарт sshd с опечаткой: теряешь удалённый доступ посреди экзамена: на Proxmox перед systemctl restart sshd делай снапшот ВМ.'
+    report: [{ req: 'пункт 5', cmd: 'ss -tlnp | grep sshd\nssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}' }],
+    pitfall: 'Проверяющий часто подключается именно по 2027 — если оставишь и Port 22, формально условие «исключительно» не нарушено, но Banner и MaxAuthTries должны быть активны, а не закомментированы. И не забудьте, что firewall позже должен пропускать 2027, а не 22.'
   },
   {
-    module: 1, num: 6, title: 'GRE-туннель HQ-RTR ↔ BR-RTR', devices: RTRS, time: '7 мин',
-    why: 'GRE (протокол 47) инкапсулирует IP-пакеты одной площадки внутрь пакетов через сеть провайдера, поэтому между HQ и BR появляется виртуальный прямой канал 10.0.0.0/30. Поверх него потом поднимается OSPF и, в модуле 3, шифрование.',
+    module: 1, num: 6, title: 'IP-туннель GRE между HQ и BR', devices: RTRS, time: '10 мин',
+    why: 'Между офисами на HQ-RTR и BR-RTR конфигурируется ip-туннель протокола GRE. Диапазон задан: сеть 10.10.10.0/24, а внутри неё берут минимально возможную маску под сети туннеля — это /30 (два адреса). Сведения о туннеле заносят в отчёт.',
     steps: [
       {
         dev: 'HQ-RTR', text: 'Создать gre1',
@@ -294,7 +415,9 @@ echo 'TUNOPTIONS="ttl 64"' >> /etc/net/ifaces/gre1/options
 echo "HOST={{IF_HQRTR_WAN}}" >> /etc/net/ifaces/gre1/options
 echo "{{GRE_HQ}}" > /etc/net/ifaces/gre1/ipv4address
 systemctl restart network`,
-          nm: 'nmcli con add type ip-tunnel con-name gre1 ifname gre1 mode gre local {{HQ_RTR_WAN.ip}} remote {{BR_RTR_WAN.ip}}\nnmcli con mod gre1 ipv4.addresses {{GRE_HQ}} ipv4.method manual\nnmcli con up gre1'
+          nm: `nmcli con add type ip-tunnel con-name gre1 ifname gre1 mode gre local {{HQ_RTR_WAN.ip}} remote {{BR_RTR_WAN.ip}}
+nmcli con mod gre1 ipv4.addresses {{GRE_HQ}} ipv4.method manual
+nmcli con up gre1`
         }
       },
       {
@@ -309,28 +432,30 @@ echo 'TUNOPTIONS="ttl 64"' >> /etc/net/ifaces/gre1/options
 echo "HOST={{IF_BRRTR_WAN}}" >> /etc/net/ifaces/gre1/options
 echo "{{GRE_BR}}" > /etc/net/ifaces/gre1/ipv4address
 systemctl restart network`,
-          nm: 'nmcli con add type ip-tunnel con-name gre1 ifname gre1 mode gre local {{BR_RTR_WAN.ip}} remote {{HQ_RTR_WAN.ip}}\nnmcli con mod gre1 ipv4.addresses {{GRE_BR}} ipv4.method manual\nnmcli con up gre1'
+          nm: `nmcli con add type ip-tunnel con-name gre1 ifname gre1 mode gre local {{BR_RTR_WAN.ip}} remote {{HQ_RTR_WAN.ip}}
+nmcli con mod gre1 ipv4.addresses {{GRE_BR}} ipv4.method manual
+nmcli con up gre1`
         }
       }
     ],
     check: [
       { dev: 'HQ-RTR', cmd: 'ip -c -br a show gre1', expect: 'gre1 UP, адрес {{GRE_HQ}}' },
       { dev: 'HQ-RTR', cmd: 'ping -c3 {{GRE_BR.ip}}', expect: 'туннель работает' },
-      { dev: 'BR-RTR', cmd: 'ping -c3 {{GRE_HQ.ip}}', expect: 'в обратную сторону тоже' }
+      { dev: 'BR-RTR', cmd: 'ping -c3 {{GRE_HQ.ip}}', expect: 'и в обратную сторону' }
     ],
-    report: [{ req: 'туннель', cmd: 'ip -c -br -4 a | grep gre\nping -c4 {{GRE_BR.ip}}' }],
-    pitfall: 'local/remote переставлены местами — туннель поднят, но ping не проходит. Или GRE-трафик не пущен через будущий межсетевой экран (нужно разрешение протокола gre), и после включения firewall туннель падает.'
+    report: [{ req: 'пункт 6 — сведения о туннеле', cmd: 'ip -c -br -4 a | grep gre\ncat /etc/net/ifaces/gre1/options\nping -c4 {{GRE_BR.ip}}' }],
+    pitfall: 'Берут /31 или /29: /31 допустим технически, но требование «минимально возможная маска подсети» для двух узлов в этом КИМе трактуется как /30 из диапазона 10.10.10.0/24. И путают local/remote — туннель поднят, ping не идёт.'
   },
   {
-    module: 1, num: 7, title: 'OSPF через FRRouting', devices: RTRS, time: '10 мин',
-    why: 'OSPF — протокол динамической маршрутизации типа link-state: оба роутера обмениваются LSA и сами строят маршруты в сети друг друга, включая VLAN-подсети и сеть BR. passive-interface default нужен, чтобы OSPF не болтался в адресах, где нет соседей, а MD5-ключ проверяет, что сосед свой.',
+    module: 1, num: 7, title: 'Динамическая маршрутизация OSPF: HQ-RTR, BR-RTR и BR-FW', devices: RTRS.concat(['BR-FW']), time: '18 мин',
+    why: 'Сети одного офиса должны быть доступны из другого. Протокол — OSPF, разрешён только на интерфейсах туннеля у роутеров, а на BR-FW участвует в OSPF лишь интерфейс в сторону BR-RTR (то есть BR-FW — сосед BR-RTR по FW-NET, но не по BR-NET). Аутентификация MD5 с паролем из условия — на HQ-RTR и BR-RTR.',
     steps: [
       {
         dev: 'HQ-RTR', text: 'Установить и включить FRR',
         cmd: 'apt-get update\napt-get install -y frr\nsed -i "s/ospfd=no/ospfd=yes/" /etc/frr/daemons\nsystemctl enable --now frr\nvtysh -c "show version"'
       },
       {
-        dev: 'HQ-RTR', text: 'Конфиг OSPF в vtysh',
+        dev: 'HQ-RTR', text: 'Конфигурация OSPF',
         cmd: 'vtysh',
         file: {
           path: 'режим vtysh (config terminal)',
@@ -338,63 +463,86 @@ systemctl restart network`,
         }
       },
       {
-        dev: 'BR-RTR', text: 'То же на BR-RTR',
+        dev: 'BR-RTR', text: 'FRR на BR-RTR',
         cmd: 'apt-get install -y frr\nsed -i "s/ospfd=no/ospfd=yes/" /etc/frr/daemons\nsystemctl enable --now frr\nvtysh',
         file: {
           path: 'режим vtysh (config terminal)',
-          body: 'configure terminal\nrouter ospf\n ospf router-id {{RID_BR}}\n network {{GRE_HQ.net}}/{{GRE_HQ.pfx}} area {{OSPF_AREA}}\n network {{BR_RTR_LAN.net}}/{{BR_RTR_LAN.pfx}} area {{OSPF_AREA}}\n redistribute connected\n passive-interface default\n no passive-interface gre1\n!\ninterface gre1\n ip ospf authentication message-digest\n ip ospf message-digest-key 1 md5 {{PASS}}\nend\nwrite memory\nexit'
+          body: 'configure terminal\nrouter ospf\n ospf router-id {{RID_BR}}\n network {{GRE_HQ.net}}/{{GRE_HQ.pfx}} area {{OSPF_AREA}}\n network {{BR_RTR_FW.net}}/{{BR_RTR_FW.pfx}} area {{OSPF_AREA}}\n redistribute connected\n passive-interface default\n no passive-interface gre1\n no passive-interface {{IF_BRRTR_FW}}\n!\ninterface gre1\n ip ospf authentication message-digest\n ip ospf message-digest-key 1 md5 {{PASS}}\nend\nwrite memory\nexit'
         },
-        note: 'router-id обязан быть уникальным: два одинаковых 1.1.1.1 — соседство не поднимется. Сеть туннеля на обеих сторонах объявляется одна и та же ({{GRE_HQ.net}}/{{GRE_HQ.pfx}}).'
+        note: 'На BR-RTR активными (не passive) делают ДВА интерфейса: gre1 — сосед с HQ-RTR, {{IF_BRRTR_FW}} — сосед с BR-FW. Аутентификация MD5 при этом требуется заданием только на туннельных интерфейсах роутеров.'
+      },
+      {
+        dev: 'BR-FW', text: 'OSPFD на экране (реализация на Linux)',
+        cmd: 'apt-get install -y frr\nsed -i "s/ospfd=no/ospfd=yes/" /etc/frr/daemons\nsystemctl enable --now frr\nvtysh',
+        file: {
+          path: 'режим vtysh (config terminal)',
+          body: 'configure terminal\nrouter ospf\n ospf router-id {{RID_FW}}\n network {{BR_RTR_FW.net}}/{{BR_RTR_FW.pfx}} area {{OSPF_AREA}}\n redistribute connected\n passive-interface default\n no passive-interface {{IF_BRFW_UP}}\nend\nwrite memory\nexit'
+        },
+        note: 'Ровно одно требование КИМа: на BR-FW в OSPF участвует только интерфейс в сторону BR-RTR. Поэтому {{IF_BRFW_LAN}} (BR-NET) остаётся passive, и сеть за экраном не анонсируется лишний раз — её BR-FW знает как directly connected.'
+      },
+      {
+        dev: 'BR-FW', text: 'Разрешить OSPF-трафик на экране',
+        cmd: 'iptables -A INPUT -i {{IF_BRFW_UP}} -p ospf -j ACCEPT\niptables -A FORWARD -j ACCEPT\nservice iptables save',
+        note: 'Если на BR-FW уже включён фильтр по умолчанию DROP — правило добавляешь ДО смены политики, иначе соседство не поднимется и чинить придётся через консоль ВМ.'
       }
     ],
     check: [
-      { dev: 'HQ-RTR', cmd: 'vtysh -c "show ip ospf neighbor"', expect: 'State_Adjacency = FULL через 30–40 секунд' },
-      { dev: 'HQ-RTR', cmd: 'vtysh -c "show ip route ospf"', expect: 'появились сети BR ({{BR_RTR_LAN.net}}/{{BR_RTR_LAN.pfx}})' },
-      { dev: 'HQ-RTR', cmd: 'ping -c3 {{BR_SRV.ip}}', expect: 'сквозная доступность через туннель' }
+      { dev: 'HQ-RTR', cmd: 'vtysh -c "show ip ospf neighbor"', expect: 'FULL с BR-RTR через 30–40 секунд' },
+      { dev: 'BR-RTR', cmd: 'vtysh -c "show ip ospf neighbor"', expect: 'ДВА соседа: HQ-RTR (через gre1) и BR-FW (через {{IF_BRRTR_FW}})' },
+      { dev: 'BR-FW', cmd: 'vtysh -c "show ip route ospf"', expect: 'сети HQ и туннеля, но не BR-NET как чужая' },
+      { dev: 'HQ-RTR', cmd: 'ping -c3 {{BR_SRV.ip}}', expect: 'сквозная доступность через туннель и экран' }
     ],
-    report: [{ req: 'OSPF', cmd: 'vtysh -c "show ip ospf neighbor"\nvtysh -c "show ip route ospf"' }],
-    pitfall: 'Не сделали write memory — после перезагрузки конфигурация FRR пустая. Не сняли passive с gre1 — сосед зависает в Init/2-Way. Разные MD5-ключи или разные зоны — тоже вечно Init.'
+    report: [
+      { req: 'пункт 7 — настройка и защита протокола', cmd: 'vtysh -c "show ip ospf neighbor"\nvtysh -c "show ip route ospf"\nvtysh -c "show running-config"' }
+    ],
+    pitfall: 'Забывают write memory — после перезагрузки FRR пустой. Не снимают passive с нужных интерфейсов — соседство висит в Init/2-Way. Router-id одинаковый у двух узлов — соседство не поднимется вовсе. И на BR-FW часто «для надёжности» включают OSPF на оба интерфейса — это прямое нарушение условия.'
   },
   {
-    module: 1, num: 8, title: 'Форвардинг и NAT (MASQUERADE)', devices: ['ISP', 'HQ-RTR', 'BR-RTR'], time: '6 мин',
-    why: 'Роутер по умолчанию не пересылает чужие пакеты. Включаем ip_forward и одно правило POSTROUTING MASQUERADE — локальные сети с приватными адресами выходят в интернет за одним адресом WAN-интерфейса.',
-    steps: ['ISP', 'HQ-RTR', 'BR-RTR'].map(function (d) {
-      var wan = d === 'ISP' ? '{{IF_ISP_WAN}}' : (d === 'HQ-RTR' ? '{{IF_HQRTR_WAN}}' : '{{IF_BRRTR_WAN}}');
+    module: 1, num: 8, title: 'Динамическая трансляция адресов на HQ-RTR и BR-RTR', devices: RTRS, time: '8 мин',
+    why: 'Отдельный пункт КИМа: оба офиса должны выходить в Интернет через свои маршрутизаторы. На HQ-RTR это MASQUERADE наружу с WAN-интерфейса, на BR-RTR — то же самое, но трафик из BR-NET приходит через BR-FW, поэтому на роутере достаточно подменить адрес на исходящем канале к ISP.',
+    steps: RTRS.map(function (d) {
+      var wan = d === 'HQ-RTR' ? '{{IF_HQRTR_WAN}}' : '{{IF_BRRTR_WAN}}';
+      var lan = d === 'HQ-RTR' ? '{{IF_HQRTR_LAN}}.{{VLAN_CLI}}' : '{{IF_BRRTR_FW}}';
+      var tpl = `echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.conf
+sysctl -p
+apt-get install -y iptables iptables-service
+iptables -t nat -A POSTROUTING -o @WAN@ -j MASQUERADE
+iptables -A FORWARD -i @LAN@ -o @WAN@ -j ACCEPT
+service iptables save
+systemctl enable --now iptables`;
       return {
-        dev: d, text: 'Форвардинг + NAT наружу',
-        cmd: 'echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.conf\nsysctl -p\napt-get install -y iptables iptables-service\niptables -t nat -A POSTROUTING -o ' + wan + ' -j MASQUERADE\nservice iptables save\nsystemctl enable --now iptables'
+        dev: d, text: 'Форвардинг + NAT в сторону ISP',
+        cmd: tpl.replace(/@WAN@/g, wan).replace(/@LAN@/g, lan)
       };
     }),
     check: [
-      { dev: 'любой роутер', cmd: 'cat /proc/sys/net/ipv4/ip_forward', expect: '1' },
-      { dev: 'любой роутер', cmd: 'iptables -t nat -L POSTROUTING -n -v', expect: 'правило MASQUERADE на WAN' },
-      { dev: 'HQ-SRV', cmd: 'ping -c3 8.8.8.8', expect: 'интернет через NAT' }
+      { dev: 'HQ-RTR', cmd: 'cat /proc/sys/net/ipv4/ip_forward', expect: '1' },
+      { dev: 'HQ-SRV', cmd: 'ping -c3 8.8.8.8', expect: 'Интернет из HQ' },
+      { dev: 'BR-SRV', cmd: 'ping -c3 8.8.8.8', expect: 'Интернет из BR — путь через BR-FW и BR-RTR' }
     ],
-    report: [{ req: 'NAT', cmd: 'iptables -t nat -L POSTROUTING -n -v\nping -c4 8.8.8.8' }],
-    pitfall: 'Правило навешали на внутренний интерфейс (-i вместо -o) — адрес не подменяется. Правила не сохранили через service iptables save, и после reboot NAT исчезает, а эксперт перезагружает стенд.'
+    report: [{ req: 'пункт 8', cmd: 'iptables -t nat -L POSTROUTING -n -v' }],
+    pitfall: 'Проверяя доступ из BR-SRV, не забудь, что между ним и BR-RTR стоит экран: если на BR-FW позже включишь DROP без разрешений, Интернет «пропадёт в модуле 3», и искать будут не там, где сломалось.'
   },
   {
-    module: 1, num: 9, title: 'DHCP-сервер для HQ-CLI', devices: ['HQ-RTR', 'HQ-CLI'], time: '8 мин',
-    why: 'HQ-RTR раздаёт адреса клиентам VLAN {{VLAN_CLI}}: пул, шлюз, DNS и домен. Отдельно указывают интерфейс, на котором dhcpd слушает, иначе он ждёт DISCOVER на всех и не отвечает.',
+    module: 1, num: 9, title: 'DHCP для сети HQ-CLI', devices: ['HQ-RTR', 'HQ-CLI'], time: '10 мин',
+    why: 'Сервер DHCP — HQ-RTR, клиент — HQ-CLI. КИМ требует явно: настроить нужную подсеть, ИСКЛЮЧИТЬ из выдачи адрес маршрутизатора, шлюз по умолчанию — адрес HQ-RTR, DNS — адрес HQ-SRV, суффикс au-team.irpo. Отсюда пул начинается со следующего после шлюза адреса.',
     steps: [
+      { dev: 'HQ-RTR', text: 'Установить пакет', cmd: 'apt-get install -y dhcp-server' },
       {
-        dev: 'HQ-RTR', text: 'Установить пакет',
-        cmd: 'apt-get install -y dhcp-server'
-      },
-      {
-        dev: 'HQ-RTR', text: 'Конфигурация области',
+        dev: 'HQ-RTR', text: 'Описать подсеть и параметры',
         cmd: 'vim /etc/dhcp/dhcpd.conf',
         file: {
           path: '/etc/dhcp/dhcpd.conf',
           body: 'option domain-name "{{DOMAIN}}";\noption domain-name-servers {{HQ_SRV.ip}};\ndefault-lease-time 600;\nmax-lease-time 7200;\nauthoritative;\n\nsubnet {{HQ_RTR_V200.net}} netmask {{HQ_RTR_V200.mask}} {\n  range {{DHCP_FROM}} {{DHCP_TO}};\n  option routers {{HQ_RTR_V200.ip}};\n}'
-        }
+        },
+        note: 'Пул {{DHCP_FROM}}–{{DHCP_TO}} намеренно НЕ включает {{HQ_RTR_V200.ip}} — адрес маршрутизатора исключают из выдачи. Для /28 это ещё и весь диапазон полезных адресов кроме broadcast.'
       },
       {
-        dev: 'HQ-RTR', text: 'Привязать к VLAN-интерфейсу и запустить',
+        dev: 'HQ-RTR', text: 'Привязать к интерфейсу VLAN 200 и запустить',
         cmd: `sed -i "s/^DHCPDARGS=.*/DHCPDARGS='{{IF_HQRTR_LAN}}.{{VLAN_CLI}}'/g" /etc/sysconfig/dhcpd
 systemctl enable --now dhcpd
 systemctl status dhcpd --no-pager`,
-        note: 'В ALT переменная может называться DHCPD_ARGS или DHCPDv4_ARGS — посмотри содержимое /etc/sysconfig/dhcpd перед sed. Проще и надёжнее отредактировать файл вручную.'
+        note: 'В ALT переменная может называться DHCPD_ARGS или DHCPDv4_ARGS — сначала посмотри содержимое /etc/sysconfig/dhcpd, потом правь.'
       },
       {
         dev: 'HQ-CLI', text: 'Получить адрес',
@@ -405,205 +553,177 @@ systemctl status dhcpd --no-pager`,
       }
     ],
     check: [
-      { dev: 'HQ-RTR', cmd: 'journalctl -eu dhcpd -n 20 --no-pager', expect: 'нет ошибок конфигурации, служба active (running)' },
-      { dev: 'HQ-CLI', cmd: 'ip -c -br a', expect: 'адрес из пула {{DHCP_FROM}}–{{DHCP_TO}}' },
-      { dev: 'HQ-CLI', cmd: 'cat /etc/resolv.conf', expect: 'nameserver {{HQ_SRV.ip}}' }
+      { dev: 'HQ-RTR', cmd: 'journalctl -eu dhcpd -n 20 --no-pager', expect: 'active (running), ошибок нет' },
+      { dev: 'HQ-CLI', cmd: 'ip -c -br a', expect: 'адрес из {{DHCP_FROM}}–{{DHCP_TO}}, не {{HQ_RTR_V200.ip}}' },
+      { dev: 'HQ-CLI', cmd: 'cat /etc/resolv.conf', expect: 'nameserver {{HQ_SRV.ip}} и суффикс {{DOMAIN}}' }
     ],
-    report: [{ req: 'DHCP', cmd: 'systemctl status dhcpd --no-pager\njournalctl -eu dhcpd -n 20 --no-pager' }, { req: 'DHCP на клиенте', cmd: 'ip -c -br a' }],
-    pitfall: 'Пула нет в объявленной подсети (range вне {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}) — dhcpd стартует и молчит. Забыли указать интерфейс — не отвечает. Клиент в другом VLAN — тоже не отвечает, нужен helper или DHCP там, где клиент.'
+    report: [{ req: 'пункт 9 — сведения о настройке протокола', cmd: 'systemctl status dhcpd --no-pager\njournalctl -eu dhcpd -n 20 --no-pager' }, { req: 'на клиенте', cmd: 'ip -c -br a\ncat /etc/resolv.conf' }],
+    pitfall: 'Пул, включающий адрес маршрутизатора, — прямой минус за «исключите из выдачи адрес маршрутизатора». И пул вне подсети /28 (например .10–.30, как при /27) — dhcpd стартует и молчит.'
   },
   {
-    module: 1, num: 10, title: 'DNS на HQ-SRV', devices: ['HQ-SRV', 'HQ-CLI'], time: '12 мин',
-    why: 'Проверяют прямую зону домена, обратную зону и переадресацию наружу. BIND (named) — «взрослый» вариант с зонами; dnsmasq — быстрее поднять, если в задании не требуется явная обратная зона. Держи оба: на площадке встречается и то, и другое.',
+    module: 1, num: 10, title: 'DNS: основной сервер на HQ-SRV, Таблица 3 записей', devices: ['HQ-SRV', 'HQ-CLI'], time: '15 мин',
+    why: 'HQ-SRV разрешает имена устройств в адреса и обратно по Таблице 3 КИМа. Обратные записи (PTR) требуются только для hq-srv и br-srv — это единственные узлы с типом «A, PTR». Пересылка — на любой общедоступный DNS (77.88.8.7, 77.88.8.3).',
     steps: [
+      { dev: 'HQ-SRV', text: 'Установить BIND', cmd: 'apt-get install -y bind\nsystemctl enable named' },
       {
-        dev: 'HQ-SRV', text: 'Вариант А — BIND: установить',
-        cmd: 'apt-get install -y bind\nsystemctl enable named'
-      },
-      {
-        dev: 'HQ-SRV', text: 'Вариант А — /etc/bind/named.conf',
+        dev: 'HQ-SRV', text: 'Главный конфигурационный файл',
         cmd: 'vim /etc/bind/named.conf',
         file: {
           path: '/etc/bind/named.conf',
-          body: 'options {\n    directory "/var/bind";\n    listen-on { any; };\n    allow-query { any; };\n    recursion yes;\n    forwarders { {{EXT_DNS}}; };\n    forward first;\n};\n\nzone "{{DOMAIN}}" IN {\n    type master;\n    file "/etc/bind/{{DOMAIN}}.zone";\n};\n\nzone "{{HQ_RTR_V100.rev}}.in-addr.arpa" IN {\n    type master;\n    file "/etc/bind/{{HQ_RTR_V100.rev}}.rev";\n};'
-        },
-        note: 'Имя обратной зоны — перевернутые октеты сети: для {{HQ_RTR_V100.net}} это 100.168.192.in-addr.arpa. Проверь руками, если менял адресный план.'
+          body: 'options {\n    directory "/var/bind";\n    listen-on { any; };\n    allow-query { any; };\n    recursion yes;\n    forwarders { {{EXT_DNS}}; 77.88.8.3; };\n    forward first;\n};\n\nzone "{{DOMAIN}}" IN {\n    type master;\n    file "/etc/bind/{{DOMAIN}}.zone";\n};\n\nzone "{{HQ_RTR_V100.rev}}.in-addr.arpa" IN {\n    type master;\n    file "/etc/bind/{{HQ_RTR_V100.rev}}.rev";\n};'
+        }
       },
       {
-        dev: 'HQ-SRV', text: 'Вариант А — файл прямой зоны',
+        dev: 'HQ-SRV', text: 'Прямая зона — по Таблице 3',
         cmd: 'vim /etc/bind/{{DOMAIN}}.zone',
         file: {
           path: '/etc/bind/{{DOMAIN}}.zone',
-          body: '$TTL 86400\n@   IN SOA hq-srv.{{DOMAIN}}. admin.{{DOMAIN}}. (\n        2026010101 ; serial YYYYMMDDNN\n        3600       ; refresh\n        1800       ; retry\n        604800     ; expire\n        86400 )    ; minimum\n\n@       IN  NS  hq-srv.{{DOMAIN}}.\n\nhq-rtr  IN  A   {{HQ_RTR_V100.ip}}\nhq-srv  IN  A   {{HQ_SRV.ip}}\nhq-cli  IN  A   {{HQ_CLI.ip}}\nbr-rtr  IN  A   {{BR_RTR_LAN.ip}}\nbr-srv  IN  A   {{BR_SRV.ip}}\ndocker  IN  A   {{ISP_HQ.ip}}\nweb     IN  A   {{ISP_BR.ip}}'
+          body: '$TTL 86400\n@   IN SOA hq-srv.{{DOMAIN}}. admin.{{DOMAIN}}. (\n        2027010101 ; serial YYYYMMDDNN\n        3600       ; refresh\n        1800       ; retry\n        604800     ; expire\n        86400 )    ; minimum\n\n@       IN  NS  hq-srv.{{DOMAIN}}.\n\nhq-rtr  IN  A   {{HQ_RTR_V100.ip}}\nbr-rtr  IN  A   {{BR_RTR_WAN.ip}}\nbr-fw   IN  A   {{BR_FW_UP.ip}}\nhq-srv  IN  A   {{HQ_SRV.ip}}\nhq-cli  IN  A   {{HQ_CLI.ip}}\nbr-srv  IN  A   {{BR_SRV.ip}}\ndocker  IN  A   {{ISP_HQ.ip}}\nweb     IN  A   {{ISP_BR.ip}}'
         },
-        note: 'Точки в конце имён обязательны: без них BIND доклеит суффикс зоны и запись поедет не туда. При каждой правке поднимаем serial.'
+        note: 'br-fw и hq-cli — обычные A. PTR в этой зоне не нужен: обратные записи живут в отдельной зоне и, по Таблице 3, требуются только для hq-srv и br-srv. Адрес br-srv в A-записи — {{BR_SRV.ip}}, он за экраном.'
       },
       {
-        dev: 'HQ-SRV', text: 'Вариант А — обратная зона',
+        dev: 'HQ-SRV', text: 'Обратная зона — только для серверов',
         cmd: 'vim /etc/bind/{{HQ_RTR_V100.rev}}.rev',
         file: {
           path: '/etc/bind/{{HQ_RTR_V100.rev}}.rev',
-          body: '$TTL 86400\n@   IN SOA hq-srv.{{DOMAIN}}. admin.{{DOMAIN}}. (\n        2026010101 3600 1800 604800 86400 )\n@   IN  NS   hq-srv.{{DOMAIN}}.\n1   IN  PTR  hq-rtr.{{DOMAIN}}.\n2   IN  PTR  hq-srv.{{DOMAIN}}.'
-        }
+          body: '$TTL 86400\n@   IN SOA hq-srv.{{DOMAIN}}. admin.{{DOMAIN}}. (\n        2027010101 3600 1800 604800 86400 )\n@   IN  NS   hq-srv.{{DOMAIN}}.\n2   IN  PTR  hq-srv.{{DOMAIN}}.'
+        },
+        note: 'PTR для br-srv ({{BR_SRV.ip}}) попадает в другую сеть ({{BR_FW_LAN.net}}) — если эксперт требует обратную запись и на br-srv, добавь отдельную зону {{BR_SRV.rev}}.in-addr.arpa с записью 2 IN PTR br-srv.{{DOMAIN}}.'
       },
+      { dev: 'HQ-SRV', text: 'Проверить конфиг и перезапустить', cmd: 'named-checkconf /etc/bind/named.conf\nnamed-checkzone {{DOMAIN}} /etc/bind/{{DOMAIN}}.zone\nsystemctl restart named' },
       {
-        dev: 'HQ-SRV', text: 'Проверить и перезапустить',
-        cmd: 'named-checkconf /etc/bind/named.conf\nnamed-checkzone {{DOMAIN}} /etc/bind/{{DOMAIN}}.zone\nsystemctl restart named'
-      },
-      {
-        dev: 'HQ-SRV', text: 'Вариант Б — dnsmasq, если нужен быстрый DNS без зон',
-        cmd: 'apt-get install -y dnsmasq',
-        file: {
-          path: '/etc/dnsmasq.conf',
-          body: 'no-hosts\nserver={{EXT_DNS}}\ncache-size=1000\nall-servers\nno-negcache\ninterface=*\nhost-record=hq-rtr.{{DOMAIN}},{{HQ_RTR_V100.ip}}\nhost-record=hq-rtr.{{DOMAIN}},{{HQ_RTR_V200.ip}}\nhost-record=hq-rtr.{{DOMAIN}},{{HQ_RTR_V999.ip}}\nhost-record=hq-srv.{{DOMAIN}},{{HQ_SRV.ip}}\nhost-record=hq-cli.{{DOMAIN}},{{HQ_CLI.ip}}\naddress=/br-rtr.{{DOMAIN}}/{{BR_RTR_LAN.ip}}\naddress=/br-srv.{{DOMAIN}}/{{BR_SRV.ip}}\naddress=/docker.{{DOMAIN}}/{{ISP_HQ.ip}}\naddress=/web.{{DOMAIN}}/{{ISP_BR.ip}}'
-        }
-      },
-      {
-        dev: 'HQ-SRV', text: 'Вариант Б — запуск dnsmasq',
-        cmd: 'systemctl enable --now dnsmasq\nss -tlnp | grep 53'
-      },
-      {
-        dev: 'HQ-CLI', text: 'Указать DNS-сервер и проверить',
+        dev: 'HQ-CLI', text: 'Указать DNS и проверить',
         cmd: {
-          alt: 'echo "nameserver {{HQ_SRV.ip}}" > /etc/resolv.conf\nhost hq-rtr.{{DOMAIN}}',
-          nm: 'nmcli con mod "{{IF_HQCLI}}" ipv4.dns "{{HQ_SRV.ip}}"\nnmcli con up "{{IF_HQCLI}}"\nhost hq-rtr.{{DOMAIN}}'
+          alt: 'echo "nameserver {{HQ_SRV.ip}}" > /etc/resolv.conf\nhost br-fw.{{DOMAIN}}',
+          nm: 'nmcli con mod "{{IF_HQCLI}}" ipv4.dns "{{HQ_SRV.ip}}"\nnmcli con up "{{IF_HQCLI}}"\nhost br-fw.{{DOMAIN}}'
         }
       }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'nslookup hq-srv.{{DOMAIN}} 127.0.0.1', expect: 'вернул {{HQ_SRV.ip}}' },
-      { dev: 'HQ-SRV', cmd: 'dig -x {{HQ_SRV.ip}} @127.0.0.1 +short', expect: 'PTR hq-srv.{{DOMAIN}} (для BIND)' },
-      { dev: 'HQ-CLI', cmd: 'host ya.ru', expect: 'разрешился через forwarder — значит интернет и DNS работают вместе' }
+      { dev: 'HQ-SRV', cmd: 'nslookup hq-srv.{{DOMAIN}} 127.0.0.1', expect: '{{HQ_SRV.ip}}' },
+      { dev: 'HQ-SRV', cmd: 'dig -x {{HQ_SRV.ip}} @127.0.0.1 +short', expect: 'hq-srv.{{DOMAIN}} (PTR есть)' },
+      { dev: 'HQ-CLI', cmd: 'host br-fw.{{DOMAIN}}', expect: '{{BR_FW_UP.ip}}' },
+      { dev: 'HQ-CLI', cmd: 'host web.{{DOMAIN}}', expect: '{{ISP_BR.ip}} — интерфейс ISP в сторону BR-RTR' }
     ],
-    report: [{ req: 'DNS', cmd: 'nslookup hq-srv.{{DOMAIN}}\nnslookup {{HQ_SRV.ip}}\nhost ya.ru' }],
-    pitfall: 'Зона не стартует из-за пропущенной точки после имени NS/SOA — BIND валится с "not a valid name". Serial не подняли — кэш показывает старые записи. И dnsmasq не стартует, потому что порт 53 уже занят (systemd-resolved или второй сервис).'
+    report: [{ req: 'пункт 10', cmd: 'nslookup hq-srv.{{DOMAIN}}\nnslookup br-fw.{{DOMAIN}}\ndig -x {{HQ_SRV.ip}} +short' }],
+    pitfall: 'Забывают точку в конце имён в NS/SOA/PTR — BIND падает с «not a valid name». Не поднимают serial после правки — кэш отдаёт старые ответы. И ставят docker/web на адреса роутеров вместо интерфейсов ISP: по Таблице 3 это именно интерфейсы провайдера в сторону HQ-RTR и BR-RTR.'
   },
   {
-    module: 1, num: 11, title: 'Часовой пояс', devices: ALL6, time: '2 мин',
-    why: 'Время должно совпадать с регионом проведения площадки. Это не косметика: Kerberos в AD не пустит в домен при расхождении больше 5 минут, а в логах и сертификатах время участвует напрямую.',
-    steps: alldev('Поставить пояс площадки', 'timedatectl set-timezone {{TZ}}\ntimedatectl status | head -5'),
-    check: [{ dev: 'любой узел', cmd: 'timedatectl', expect: 'Time zone: {{TZ}}' }],
-    report: [{ req: 'время', cmd: 'timedatectl' }],
-    pitfall: 'Пояс поставили на одном узле и забыли про остальные — в модуле 2 ввод в домен падает с KRB5_RB_TOOMANY_TICKETS / clock skew.'
+    module: 1, num: 11, title: 'Часовой пояс на всех устройствах, кроме HQ-SW', devices: ALL7, time: '3 мин',
+    why: 'Пояс ставят по месту проведения экзамена. В КИМе отдельно оговорено исключение: виртуальный коммутатор HQ-SW настраивать не нужно. Время влияет на Kerberos (ввод в домен во втором задании) и на валидность сертификатов в третьем.',
+    steps: HOSTS.map(function (h) {
+      return { dev: h[0], text: 'Пояс площадки', cmd: 'timedatectl set-timezone {{TZ}}\ntimedatectl | head -4' };
+    }),
+    check: [{ dev: 'любой узел', cmd: 'timedatectl', expect: 'Time zone: {{TZ}}' }, { dev: 'любой узел', cmd: 'date', expect: 'одинаковое время на всех семи' }],
+    report: [{ req: 'пункт 11', cmd: 'timedatectl' }],
+    pitfall: 'HQ-SW не настраиваем — это прямо сказано в задании. А вот BR-FW не забываем: в прошлом году его в списке не было, и по привычке его пропускают, а потом Kerberos ругается на clock skew.'
   },
   {
-    module: 1, num: 0, title: 'Итоговая проверка модуля 1', devices: ['HQ-CLI'], time: '5 мин',
-    why: 'Проходимся сквозняком с рабочей станции: адрес, доступность шлюзов и серверов, выход в интернет, разрешение имён, SSH. Если здесь всё чисто — модуль закрыт.',
-    steps: [{ dev: 'HQ-CLI', text: 'Полный прогон с клиента', cmd: 'ip -c -br a\nping -c2 {{HQ_RTR_V100.ip}}\nping -c2 {{HQ_SRV.ip}}\nping -c2 {{BR_SRV.ip}}\nping -c2 8.8.8.8\nnslookup hq-srv.{{DOMAIN}}\nnslookup br-srv.{{DOMAIN}}\nssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}' }],
-    check: [{ dev: 'HQ-CLI', cmd: 'traceroute {{BR_SRV.ip}}', expect: 'маршрут идёт через {{HQ_RTR_V200.ip}} → туннель → BR' }],
-    report: [{ req: 'финал модуля 1', cmd: 'ip -c -br a\nping -c4 {{BR_SRV.ip}}\nnslookup hq-srv.{{DOMAIN}}' }]
+    module: 1, num: 0, title: 'Итоговая проверка задания 1', devices: ['HQ-CLI', 'BR-SRV'], time: '5 мин',
+    why: 'Сквозной прогон с двух концов: клиент HQ получает адрес, ходит в свой и чужой офис, в Интернет и разбирает имена; из BR-NET путь идёт через экран.',
+    steps: [
+      { dev: 'HQ-CLI', text: 'Проверки с клиента HQ', cmd: 'ip -c -br a\nping -c2 {{HQ_RTR_V100.ip}}\nping -c2 {{HQ_SRV.ip}}\nping -c2 {{BR_SRV.ip}}\nping -c2 {{BR_FW_UP.ip}}\nping -c2 8.8.8.8\nnslookup hq-srv.{{DOMAIN}}\nnslookup br-fw.{{DOMAIN}}\nssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}' },
+      { dev: 'BR-SRV', text: 'Проверки из-за экрана', cmd: 'ip -c -br a\nping -c2 {{BR_FW_LAN.ip}}\nping -c2 {{HQ_SRV.ip}}\nping -c2 8.8.8.8' }
+    ],
+    report: [{ req: 'финал задания 1', cmd: 'ping -c4 {{BR_SRV.ip}}\nnslookup br-fw.{{DOMAIN}}' }]
   }
 );
 
-/* ==================== МОДУЛЬ 2 ==================== */
+/* ==================== ЗАДАНИЕ 2 ==================== */
 
 window.DX_TASKS.push(
   {
-    module: 2, num: 1, title: 'Samba AD DC на BR-SRV и ввод HQ-CLI в домен', devices: ['BR-SRV', 'HQ-CLI'], time: '20 мин',
-    why: 'BR-SRV становится контроллером домена Active Directory: Kerberos-аутентификация, DNS-зона домена и учётные записи пользователей. Хост должен быть FQDN, время — совпадать с контроллером, а DNS клиента — указывать на DC, иначе realm join не найдёт домен по SRV-записям.',
+    module: 2, num: 0, title: 'Что на стенде задания 2 уже преднастроено', devices: ALL7, time: '10 мин',
+    why: 'Задание 2 выполняется на ОТДЕЛЬНОМ преднастроенном стенде, и это меняет подход: контроллер домена Samba DC уже установлен и работает на BR-SRV, учётные записи, SSH-порты, адресация, NAT, ip-туннель, OSPF, DHCP и DNS уже настроены. Провизионировать домен заново нельзя — надо настроить то, что стоит. Сначала пролистай готовое, иначе будешь чинить то, что эксперт уже подготовил.',
+    steps: [
+      { dev: 'BR-SRV', text: 'Проверить, что DC установлен и жив', cmd: 'samba-tool domain info 127.0.0.1\nsystemctl status samba --no-pager | head -6\nsamba-tool user list' },
+      { dev: 'HQ-SRV', text: 'Проверить два дополнительных диска по 1 ГБ', cmd: 'lsblk' },
+      { dev: 'любой узел', text: 'Проверить сеть, туннель и маршрутизацию', cmd: 'ip -c -br a\nip route\nping -c2 {{BR_SRV.ip}}' },
+      { dev: 'HQ-CLI', text: 'Проверить DHCP и DNS', cmd: 'ip -c -br a\ncat /etc/resolv.conf\nhost hq-srv.{{DOMAIN}}' },
+      { dev: 'HQ-SRV', text: 'Проверить, что учётки и SSH уже есть', cmd: 'id sshuser\nss -tlnp | grep {{SSH_PORT}}' }
+    ],
+    pitfall: 'Главная потеря времени на этом задании — попытка «пересоздать» домен: samba-tool domain provision поверх готового DC ломает стенд, а восстановления на площадке нет. Если DC отвечает — только настройка политик, пользователей и групп.'
+  },
+  {
+    module: 2, num: 1, title: 'Настройка готового Samba DC: пользователи, политика, ввод HQ-CLI в домен', devices: ['BR-SRV', 'HQ-CLI'], time: '22 мин',
+    why: 'По КИМу настраивают УЖЕ созданный домен (REALM {{REALM}}, NetBIOS {{NETBIOS}}): 5 пользователей hquser№ с паролем, политика (минимум 8 символов, блокировка после 5 неудачных попыток), группа hq, право аутентификации на HQ-CLI и sudo только на cat, grep, id. Отдельно проверяется, что другие команды с повышенными привилегиями недоступны.',
     steps: [
       {
-        dev: 'BR-SRV', text: 'Установить роль контроллера домена',
-        cmd: `apt-cache search samba
-apt-get install -y task-samba-dc
-# если пакета нет — по отдельности:
-apt-get install -y samba samba-dc winbind krb5-workstation`
+        dev: 'BR-SRV', text: 'Политика паролей домена',
+        cmd: `samba-tool domain passwordsettings show
+samba-tool domain passwordsettings set --min-pwd-length=8
+samba-tool domain passwordsettings set --account-lockout-duration=30
+samba-tool domain passwordsettings set --bad-password-interval=30
+samba-tool domain passwordsettings set --lockout-threshold=5
+samba-tool domain passwordsettings show | grep -iE "Minimum|Lockout|threshold"`,
+        note: 'Имя параметра блокировки в разных версиях samba-tool — lockout-threshold (старые) или max-bad-pw-count (новые). Сначала samba-tool domain passwordsettings set --help и пиши тот, который есть в пакете площадки.'
       },
       {
-        dev: 'BR-SRV', text: 'Подготовка: остановить samba, убрать старый конфиг, проверить имя и время',
-        cmd: `systemctl stop samba smbd nmbd winbind 2>/dev/null
-mv /etc/samba/smb.conf /etc/samba/smb.conf.bak 2>/dev/null
-rm -rf /var/lib/samba/private/*
-hostnamectl set-hostname br-srv.{{DOMAIN}}
-timedatectl set-timezone {{TZ}}`
-      },
-      {
-        dev: 'BR-SRV', text: 'Провизионировать домен',
-        cmd: `samba-tool domain provision \\
-  --realm={{REALM}} --domain={{NETBIOS}} \\
-  --adminpass='{{PASS}}' --dns-backend=SAMBA_INTERNAL \\
-  --server-role=dc --use-rfc2307`,
-        note: 'Ключ --interactive можно не ставить: тогда провизионер спросит то же самое по шагам. На вопросы жмём Enter, оставляя значения по умолчанию. Провизионирование необратимо без удаления /var/lib/samba — сначала снапшот. Пароль Administrator потом меняют на заданный в условии.'
-      },
-      {
-        dev: 'BR-SRV', text: 'DNS — на самого себя',
-        cmd: `cat > /etc/resolv.conf << 'EOF'
-domain {{DOMAIN}}
-search {{DOMAIN}}
-nameserver 127.0.0.1
-EOF
-chattr +i /etc/resolv.conf`,
-        note: 'chattr +i нужен, чтобы NetworkManager не перезаписал resolv.conf. Не забудь снять атрибут (chattr -i), если после этого нужно править DNS вручную.'
-      },
-      {
-        dev: 'BR-SRV', text: 'Запустить службу домена',
-        cmd: `systemctl unmask samba
-systemctl enable samba
-systemctl start samba`
-      },
-      {
-        dev: 'BR-SRV', text: 'Учётные записи пользователей и группа',
+        dev: 'BR-SRV', text: 'Пять пользователей hquser№',
         cmd: `for i in 1 2 3 4 5; do
-  samba-tool user create hquser$i {{PASS}} --given-name="HQ User $i" --surname="$i"
+  samba-tool user create hquser$i {{PASS}} --given-name="HQ User $i" --surname="User$i"
 done
-samba-tool group add hq
-for i in 1 2 3 4 5; do samba-tool group addmembers hq hquser$i; done`
+samba-tool user list | grep hquser`
       },
       {
-        dev: 'HQ-CLI', text: 'Направить DNS на контроллер домена',
-        cmd: {
-          alt: `echo "nameserver {{BR_SRV.ip}}" > /etc/resolv.conf
-nslookup {{DOMAIN}}`,
-          nm: `nmcli con mod "{{IF_HQCLI}}" ipv4.dns "{{BR_SRV.ip}}"
-nmcli con up "{{IF_HQCLI}}"
-nslookup {{DOMAIN}}`
-        }
+        dev: 'BR-SRV', text: 'Группа hq и её состав',
+        cmd: `samba-tool group add hq
+for i in 1 2 3 4 5; do samba-tool group addmembers hq hquser$i; done
+samba-tool group listmembers hq`
       },
       {
-        dev: 'HQ-CLI', text: 'Ввести машину в домен',
+        dev: 'BR-SRV', text: 'Право входа на HQ-CLI для группы hq',
+        cmd: `net groupmap list | grep -i hq
+samba-tool localapi samr domainqueryinfo 2>/dev/null | head -5
+# разрешить вход группе "домен"ные пользователи + hq на конкретной машине:
+net rpc rights grant -U Administrator "{{NETBIOS}}\\\\hq" SeRemoteInteractiveLogonRight SeInteractiveLogonRight
+net rpc rights list accounts -U Administrator | grep -A3 "hq"`
+      },
+      {
+        dev: 'HQ-CLI', text: 'DNS на контроллер домена и ввод в домен',
         cmd: `apt-get install -y sssd sssd-ad adcli realmd samba-common-tools
+nmcli con mod "{{IF_HQCLI}}" ipv4.dns "{{BR_SRV.ip}}"
+nmcli con up "{{IF_HQCLI}}"
+host {{DOMAIN}} {{BR_SRV.ip}}
 realm join --user=Administrator {{DOMAIN}}
-systemctl enable --now sssd`
+systemctl enable --now sssd`,
+        note: 'Если HQ-CLI уже в домене со стенда — не отсоединяй: проверь `realm list` и `id hquser1`. Вводить заново нужно только если машина не доменная.'
       },
       {
-        dev: 'HQ-CLI', text: 'Права sudo для доменной группы',
-        cmd: `visudo`,
+        dev: 'HQ-CLI', text: 'sudo только на cat, grep, id',
+        cmd: 'visudo',
         file: {
-          path: '/etc/sudoers (строка в конец)',
+          path: '/etc/sudoers.d/hq (строка)',
           body: '%hq ALL=(ALL) NOPASSWD:/usr/bin/cat,/usr/bin/grep,/usr/bin/id'
         }
       }
     ],
     check: [
-      { dev: 'BR-SRV', cmd: 'samba-tool domain info 127.0.0.1', expect: 'Domain: {{DOMAIN}}' },
-      { dev: 'BR-SRV', cmd: 'samba-tool user list', expect: 'видны hquser1..hquser5' },
-      { dev: 'BR-SRV', cmd: 'host -t A {{DOMAIN}} 127.0.0.1', expect: 'вернул {{BR_SRV.ip}}' },
-      { dev: 'HQ-CLI', cmd: 'getent passwd hquser1', expect: 'запись доменного пользователя' },
-      { dev: 'HQ-CLI', cmd: 'id hquser1', expect: 'в группе hq' }
+      { dev: 'BR-SRV', cmd: 'samba-tool group listmembers hq', expect: 'hquser1..hquser5' },
+      { dev: 'HQ-CLI', cmd: 'id hquser1', expect: 'uid, gid, доменная группа hq' },
+      { dev: 'HQ-CLI', cmd: 'su - hquser1 -c "sudo -n id"', expect: 'id выполнилась без пароля' },
+      { dev: 'HQ-CLI', cmd: 'su - hquser1 -c "sudo -n useradd test"', expect: 'ОТКАЗ — другая команда недоступна' }
     ],
     report: [
-      { req: 'домен', cmd: 'samba-tool domain info 127.0.0.1\nsamba-tool user list' },
-      { req: 'вход в домен с клиента', cmd: 'id hquser1\nsu - hquser1' }
+      { req: 'пункт 2.1', cmd: 'samba-tool domain passwordsettings show\nsamba-tool group listmembers hq' },
+      { req: 'вход на клиент', cmd: 'id hquser1\nsudo -l -U hquser1' }
     ],
-    pitfall: 'Расхождение времени больше 5 минут — Kerberos отказывает, realm join висит на поиске KDC. DNS клиента смотрит не на DC — SRV-записи не находятся. И ещё: samba не стартует, если samba-internal DNS конфликтует со стоящим named (порт 53).'
+    pitfall: 'Право аутентифицироваться не дают — пользователи в домене есть, а su/realm login падает. И sudo-строку пишут без ограничения путей (`%hq ALL=(ALL) NOPASSWD: ALL`) — по КИМу это нарушение, снимают балл.'
   },
   {
-    module: 2, num: 2, title: 'RAID0 на HQ-SRV (mdadm)', devices: ['HQ-SRV'], time: '8 мин',
-    why: 'RAID0 — чередование данных по двум дискам: объём и скорость суммируются, отказоустойчивости нет. Сначала в гипервизоре добавляем два диска, потом собираем массив, форматируем и прописываем монтирование в fstab — иначе после перезагрузки /raid исчезнет.',
+    module: 2, num: 2, title: 'Файловое хранилище: RAID0 на md0 из двух дисков по 1 ГБ', devices: ['HQ-SRV'], time: '10 мин',
+    why: 'Два подключённых к HQ-SRV дополнительных накопителя по 1 ГБ собирают в массив уровня 0 с именем устройства md0; конфигурация массива — в /etc/mdadm.conf, ФС ext4, автомонтирование в /raid. RAID0 даёт суммарный объём и скорость, но не даёт отказоустойчивости — это осознанный выбор задания.',
     steps: [
+      { dev: 'HQ-SRV', text: 'Найти диски', cmd: 'lsblk\nls -l /dev/disk/by-id | tail -5' },
       {
-        dev: 'HQ-SRV', text: 'Добавить 2 диска в гипервизоре',
-        cmd: 'lsblk',
-        note: 'В Proxmox: ВМ HQ-SRV → Hardware → Add → Hard Disk, два диска по 5 ГБ. В lsblk должны появиться sdb и sdc (или vdb/vdc — подставь свои имена в команды).'
-      },
-      {
-        dev: 'HQ-SRV', text: 'Собрать массив',
+        dev: 'HQ-SRV', text: 'Собрать массив md0',
         cmd: `apt-get install -y mdadm
 mdadm --create /dev/md0 --level=0 --raid-devices=2 /dev/sdb /dev/sdc
 mdadm --detail --scan | tee -a /etc/mdadm.conf`
       },
       {
-        dev: 'HQ-SRV', text: 'Файловая система и автомонтирование',
+        dev: 'HQ-SRV', text: 'ФС ext4 и автомонтирование в /raid',
         cmd: `mkfs.ext4 /dev/md0
 mkdir -p /raid
 echo "/dev/md0 /raid ext4 defaults 0 0" >> /etc/fstab
@@ -612,18 +732,18 @@ mount -a`
     ],
     check: [
       { dev: 'HQ-SRV', cmd: 'cat /proc/mdstat', expect: 'md0 : active raid0 sdb[0] sdc[1]' },
-      { dev: 'HQ-SRV', cmd: 'df -h /raid', expect: 'размер ≈ сумма двух дисков' },
-      { dev: 'HQ-SRV', cmd: 'mdadm --detail /dev/md0 | head -15', expect: 'State: clean, Raid Level: raid0' }
+      { dev: 'HQ-SRV', cmd: 'df -h /raid', expect: 'смонтировано, объём ≈ 2 ГБ' },
+      { dev: 'HQ-SRV', cmd: 'mdadm --detail /dev/md0 | head -12', expect: 'Raid Level: raid0, Devices: 2' }
     ],
-    report: [{ req: 'RAID', cmd: 'cat /proc/mdstat\ndf -h /raid' }],
-    pitfall: 'Форматируют /dev/sdb вместо /dev/md0. Забыли строку в /etc/mdadm.conf или в fstab — после reboot массив не собирается и NFS-экспорт из /raid/nfs отваливается.'
+    report: [{ req: 'пункт 2.2', cmd: 'cat /proc/mdstat\ncat /etc/mdadm.conf\ndf -h /raid' }],
+    pitfall: 'Форматируют /dev/sdb вместо /dev/md0. Не дописывают /etc/mdadm.conf или fstab — после перезагрузки /raid пустой, и NFS из пункта 3 падает вместе с ним. Имена дисков на площадке могут быть vdb/vdc — подставь свои.'
   },
   {
-    module: 2, num: 3, title: 'NFS на HQ-SRV и autofs на HQ-CLI', devices: ['HQ-SRV', 'HQ-CLI'], time: '10 мин',
-    why: 'HQ-SRV расшаривает каталог с RAID-массива, HQ-CLI монтирует его по обращению (autofs) — сетевая папка появляется сама, когда в неё заходят, и не висит в fstab мёртвым монтированием.',
+    module: 2, num: 3, title: 'NFS на HQ-SRV и автомонтирование на HQ-CLI', devices: ['HQ-SRV', 'HQ-CLI'], time: '12 мин',
+    why: 'Общая папка /raid/nfs на массиве, доступ на чтение и запись ИСКЛЮЧИТЕЛЬНО для сети в сторону HQ-CLI ({{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}). На клиенте — автомонтирование в /mnt/nfs, то есть через autofs, а не строкой в fstab.',
     steps: [
       {
-        dev: 'HQ-SRV', text: 'Экспорт',
+        dev: 'HQ-SRV', text: 'Экспорт только для CLI-NET',
         cmd: `apt-get install -y nfs-utils
 mkdir -p /raid/nfs
 chown nobody:nogroup /raid/nfs
@@ -631,18 +751,17 @@ chmod 777 /raid/nfs
 vim /etc/exports`,
         file: {
           path: '/etc/exports',
-          body: '/raid/nfs  {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.mask}}(rw,sync,no_subtree_check,no_root_squash)'
+          body: '/raid/nfs  {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}(rw,sync,no_subtree_check,no_root_squash)'
         }
       },
       {
         dev: 'HQ-SRV', text: 'Применить и запустить',
         cmd: `exportfs -arv
 systemctl enable --now nfs-server
-iptables -A INPUT -s {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}} -p tcp -m multiport --dports 111,2049 -j ACCEPT
-iptables -A INPUT -s {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}} -p udp -m multiport --dports 111,2049 -j ACCEPT`
+showmount -e localhost`
       },
       {
-        dev: 'HQ-CLI', text: 'autofs',
+        dev: 'HQ-CLI', text: 'autofs: главный файл и карта',
         cmd: `apt-get install -y nfs-utils autofs
 mkdir -p /mnt/nfs
 vim /etc/auto.master`,
@@ -654,24 +773,22 @@ vim /etc/auto.master`,
       {
         dev: 'HQ-CLI', text: 'Карта монтирования',
         cmd: 'vim /etc/auto.nfs',
-        file: {
-          path: '/etc/auto.nfs',
-          body: 'shared   -fstype=nfs4,rw   {{HQ_SRV.ip}}:/raid/nfs'
-        }
+        file: { path: '/etc/auto.nfs', body: 'shared   -fstype=nfs4,rw   {{HQ_SRV.ip}}:/raid/nfs' }
       },
-      { dev: 'HQ-CLI', text: 'Запуск', cmd: 'systemctl enable --now autofs' }
+      { dev: 'HQ-CLI', text: 'Запуск autofs', cmd: 'systemctl enable --now autofs' }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'showmount -e localhost', expect: '/raid/nfs {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}' },
-      { dev: 'HQ-CLI', cmd: 'ls /mnt/nfs/shared && df -h | grep nfs', expect: 'появилось смонтированное /mnt/nfs/shared' },
-      { dev: 'HQ-CLI', cmd: 'touch /mnt/nfs/shared/test && ls -l /raid/nfs', expect: 'файл виден на сервере' }
+      { dev: 'HQ-SRV', cmd: 'exportfs -v', expect: '/raid/nfs с {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}} и rw' },
+      { dev: 'HQ-CLI', cmd: 'ls /mnt/nfs/shared', expect: 'папка смонтировалась по обращению' },
+      { dev: 'HQ-CLI', cmd: 'df -h | grep nfs', expect: 'nfs4 от {{HQ_SRV.ip}}' },
+      { dev: 'HQ-SRV', cmd: 'touch /raid/nfs/ot-server', expect: 'файл виден на клиенте' }
     ],
-    report: [{ req: 'NFS', cmd: 'showmount -e localhost\ndf -h | grep nfs' }],
-    pitfall: 'no_root_squash забыли — root клиента не сможет писать. Права на сам каталог (chmod) не совпадают с опциями экспорта: NFS отвечает «permission denied» при смонтированной папке. Экспорт без exportfs -r после правки не применяется.'
+    report: [{ req: 'пункт 2.3 — основные параметры сервера', cmd: 'exportfs -v\nshowmount -e localhost' }, { req: 'на клиенте', cmd: 'df -h | grep nfs' }],
+    pitfall: 'Экспорт «для всех» (`*`) вместо одной сети — по КИМу доступ только для сети HQ-CLI, снимут. И монтирование через fstab вместо autofs: требование — автомонтирование, fstab формально не считается.'
   },
   {
-    module: 2, num: 4, title: 'NTP: chrony — ISP сервером, остальные клиентами', devices: ALL6, time: '8 мин',
-    why: 'Единое время нужно Kerberos, логам и планам резервного копирования. ISP синхронизируется с внешним пулом и раздаёт время внутрь, все узлы ходят к ISP, а не в интернет — так сеть живёт и без доступа наружу.',
+    module: 2, num: 4, title: 'Служба времени chrony: ISP сервером, четыре клиента', devices: ['ISP', 'HQ-SRV', 'HQ-CLI', 'BR-RTR', 'BR-SRV'], time: '12 мин',
+    why: 'Сервер NTP — маршрутизатор ISP, вышестоящий источник на выбор участника, стратум сервера — 5. Клиентами по КИМу идут ровно четыре узла: HQ-SRV, HQ-CLI, BR-RTR и BR-SRV. HQ-RTR и BR-FW в списке клиентов нет.',
     steps: [
       {
         dev: 'ISP', text: 'Сервер времени',
@@ -681,45 +798,66 @@ vim /etc/auto.master`,
           body: 'pool {{NTP_POOL}} iburst\nlocal stratum 5\nallow all\nbindaddress 0.0.0.0'
         }
       },
-      { dev: 'ISP', text: 'Запуск сервера', cmd: 'systemctl enable --now chronyd' },
+      { dev: 'ISP', text: 'Запуск и разрешение UDP 123', cmd: 'systemctl enable --now chronyd\niptables -A INPUT -p udp --dport 123 -j ACCEPT\nservice iptables save' },
       {
-        dev: 'остальные узлы', text: 'Клиенты: источник — ISP',
+        dev: 'HQ-SRV', text: 'Клиент: источник — адрес ISP со стороны HQ',
         cmd: `apt-get install -y chrony
-sed -i "s/^pool.*/# pool/" /etc/chrony.conf
+sed -i "s/^pool /# pool /" /etc/chrony.conf
 echo "server {{ISP_HQ.ip}} iburst" >> /etc/chrony.conf
 systemctl enable --now chronyd
-systemctl restart chronyd`,
-        note: 'HQ-RTR и BR-RTR видят ISP напрямую; HQ-CLI и сервера — тоже, потому что маршруты и NAT уже есть из модуля 1. Если задание требует иерархию (SRV → RTR → ISP), вместо ISP подставь адрес вышестоящего узла.'
+systemctl restart chronyd`
+      },
+      {
+        dev: 'HQ-CLI', text: 'Клиент: тот же источник',
+        cmd: `apt-get install -y chrony
+sed -i "s/^pool /# pool /" /etc/chrony.conf
+echo "server {{ISP_HQ.ip}} iburst" >> /etc/chrony.conf
+systemctl enable --now chronyd`
+      },
+      {
+        dev: 'BR-RTR', text: 'Клиент: ISP со стороны BR',
+        cmd: `apt-get install -y chrony
+sed -i "s/^pool /# pool /" /etc/chrony.conf
+echo "server {{ISP_BR.ip}} iburst" >> /etc/chrony.conf
+systemctl enable --now chronyd`
+      },
+      {
+        dev: 'BR-SRV', text: 'Клиент: путь к ISP через экран',
+        cmd: `apt-get install -y chrony
+sed -i "s/^pool /# pool /" /etc/chrony.conf
+echo "server {{ISP_BR.ip}} iburst" >> /etc/chrony.conf
+systemctl enable --now chronyd`,
+        note: 'BR-SRV ходит к ISP через BR-FW и BR-RTR. Если NTP не проходит, а маршрутизация есть — смотри, не включён ли на BR-FW DROP для UDP 123, и есть ли на ISP allow для сети BR.'
       }
     ],
     check: [
-      { dev: 'ISP', cmd: 'chronyc sources -v', expect: 'активный источник со знаком *' },
-      { dev: 'любой узел', cmd: 'chronyc tracking', expect: 'Reference ID = {{ISP_HQ.ip}}' },
-      { dev: 'любой узел', cmd: 'date', expect: 'одинаковое время на всех шести' }
+      { dev: 'ISP', cmd: 'chronyc tracking', expect: 'Stratum: 5 (или меньше, если внешний источник живой)' },
+      { dev: 'HQ-SRV', cmd: 'chronyc sources -v', expect: 'источник помечен знаком *' },
+      { dev: 'BR-SRV', cmd: 'chronyc sources -v', expect: 'и из-за экрана синхронизация есть' }
     ],
-    report: [{ req: 'NTP', cmd: 'chronyc sources -v\nchronyc tracking\ndate' }],
-    pitfall: 'Разрешили синхронизацию, но не открыли UDP 123 на межсетевом экране — клиенты висят без источника. И typичная ошибка: systemd-timesyncd конфликтует с chronyd, надо отключить первый.'
+    report: [{ req: 'пункт 2.4', cmd: 'chronyc sources -v\nchronyc tracking' }],
+    pitfall: 'Ставят клиентов на все семь узлов — лишняя работа и риск, что эксперт спросит, почему HQ-RTR синхронизируется не по заданию. И забывают `local stratum 5`: без него ISP без внешнего NTP не отвечает клиентам вовсе.'
   },
   {
-    module: 2, num: 5, title: 'Ansible на BR-SRV', devices: ['BR-SRV'], time: '10 мин',
-    why: 'Ansible работает по SSH без агентов: список узлов в inventory, ключ root-а кладём на управляемые машины, после чего одной командой проверяем связность. Это база для задания модуля 3 с playbook-инвентаризацией.',
+    module: 2, num: 5, title: 'Ansible на BR-SRV: инвентарь из четырёх машин и pong', devices: ['BR-SRV'], time: '14 мин',
+    why: 'Файл инвентаря должен включать HQ-SRV, HQ-CLI, HQ-RTR и BR-RTR; рабочий каталог — /etc/ansible; все четыре машины обязаны отвечать pong без предупреждений. Отсутствие предупреждений означает отключённую проверку ключа и заранее разосланный ключ.',
     steps: [
       {
-        dev: 'BR-SRV', text: 'Установить и подготовить каталоги',
+        dev: 'BR-SRV', text: 'Установка, рабочий каталог, ключ',
         cmd: `apt-get install -y ansible
-mkdir -p /etc/ansible/PC-INFO
+mkdir -p /etc/ansible /etc/ansible/PC-INFO
 ssh-keygen -t rsa -b 4096 -N "" -f /root/.ssh/id_rsa`,
         file: {
           path: '/etc/ansible/ansible.cfg',
-          body: '[defaults]\ninventory      = /etc/ansible/hosts\nhost_key_checking = False\nremote_user    = sshuser\nprivate_key_file = /root/.ssh/id_rsa'
+          body: '[defaults]\ninventory      = /etc/ansible/hosts\nhost_key_checking = False\nremote_user    = sshuser\nprivate_key_file = /root/.ssh/id_rsa\nroles_path     = /etc/ansible/roles'
         }
       },
       {
-        dev: 'BR-SRV', text: 'Инвентарь',
+        dev: 'BR-SRV', text: 'Инвентарь: ровно четыре узла из задания',
         cmd: 'vim /etc/ansible/hosts',
         file: {
           path: '/etc/ansible/hosts',
-          body: '[all]\nhq-rtr.{{DOMAIN}}  ansible_user=net_admin ansible_port=22\nhq-srv.{{DOMAIN}}  ansible_user=sshuser  ansible_port={{SSH_PORT}}\nhq-cli.{{DOMAIN}}  ansible_user=sshuser  ansible_port={{SSH_PORT}}\nbr-rtr.{{DOMAIN}}  ansible_user=net_admin ansible_port=22'
+          body: '[all]\nhq-srv.{{DOMAIN}}  ansible_user=sshuser    ansible_port={{SSH_PORT}}\nhq-cli.{{DOMAIN}}  ansible_user=sshuser    ansible_port={{SSH_PORT}}\nhq-rtr.{{DOMAIN}}  ansible_user=net_admin  ansible_port=22\nbr-rtr.{{DOMAIN}}  ansible_user=net_admin  ansible_port=22'
         }
       },
       {
@@ -727,162 +865,195 @@ ssh-keygen -t rsa -b 4096 -N "" -f /root/.ssh/id_rsa`,
         cmd: `ssh-copy-id -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}
 ssh-copy-id -p {{SSH_PORT}} sshuser@{{HQ_CLI.ip}}
 ssh-copy-id net_admin@{{HQ_RTR_WAN.ip}}
-ssh-copy-id net_admin@{{BR_RTR_WAN.ip}}`,
-        note: 'На роутерах порт остаётся стандартный 22 — нестандартный порт включали только на серверах. Если в задании наоборот, поменяй -p.'
+ssh-copy-id net_admin@{{BR_RTR_WAN.ip}}`
       },
-      { dev: 'BR-SRV', text: 'Проверка связности', cmd: 'ansible all -m ping' }
+      { dev: 'BR-SRV', text: 'Проверка', cmd: 'cd /etc/ansible\nansible all -m ping' }
     ],
     check: [
-      { dev: 'BR-SRV', cmd: 'ansible all -m ping', expect: 'SUCCESS для всех четырёх узлов' },
-      { dev: 'BR-SRV', cmd: 'ansible all -m command -a "hostname" -o', expect: 'имена узлов в одну строку' }
+      { dev: 'BR-SRV', cmd: 'ansible all -m ping | grep -c pong', expect: '4 — все узлы отвечают pong' },
+      { dev: 'BR-SRV', cmd: 'ansible --version | head -3', expect: 'configured module search path / etc/ansible — рабочий каталог на месте' },
+      { dev: 'BR-SRV', cmd: 'ansible all -m command -a "hostname -f" -o', expect: 'имена четырёх машин' }
     ],
-    report: [{ req: 'Ansible', cmd: 'ansible all -m ping' }],
-    pitfall: 'SSH-ключ root не сгенерирован (ansible молча просит пароль), либо host_key_checking не отключён — первые соединения падают с проверкой ключа. Имя узла в inventory не резолвится: DNS на BR-SRV должен знать все имена.'
+    report: [{ req: 'пункт 2.5', cmd: 'ansible all -m ping\ncat /etc/ansible/hosts' }],
+    pitfall: 'BR-SRV сам в инвентарь не входит (его там и нет по КИМу) — не добавляй. Предупреждение «Unreachable / SSH key changed» лечится host_key_checking=False, а не ручным yes. На HQ-CLI пользователь sshuser должен иметь sudo, иначе facts соберутся криво.'
   },
   {
-    module: 2, num: 6, title: 'Docker на BR-SRV: образы с ISO и docker-compose', devices: ['BR-SRV'], time: '12 мин',
-    why: 'Сайт и база данных поднимаются двумя контейнерами из готовых образов. Интернет на площадке бывает недоступен, поэтому образы берутся с Additional.iso: монтируем диск, docker load, затем compose связывает контейнеры по именам сервисов.',
+    module: 2, num: 6, title: 'Веб-приложение testapp в Docker на BR-SRV', devices: ['BR-SRV'], time: '15 мин',
+    why: 'Стек из двух контейнеров (веб-приложение и база) разворачивается средствами docker по ФАЙЛУ compose.yaml, который лежит в образе Additional.iso, из образов site_latest и mariadb_latest из той же директории docker. Приложение testapp должно быть доступно снаружи на порту 8080.',
     steps: [
+      { dev: 'BR-SRV', text: 'Установить docker и docker compose', cmd: 'apt-get install -y docker docker-compose-plugin\nsystemctl enable --now docker\ndocker version' },
       {
-        dev: 'BR-SRV', text: 'Установить Docker',
-        cmd: `apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose
-systemctl enable --now docker
-docker info | head -10`
-      },
-      {
-        dev: 'BR-SRV', text: 'Загрузить образы с ISO',
+        dev: 'BR-SRV', text: 'Смонтировать Additional.iso и загрузить образы',
         cmd: `mkdir -p /media/cdrom
 mount /dev/sr0 /media/cdrom
+ls /media/cdrom/
 ls /media/cdrom/docker/
 for f in /media/cdrom/docker/*.tar; do docker load -i "$f"; done
-docker images`,
-        note: 'Точные имена образов смотри в выводе docker images — они же пойдут в docker-compose.yml. Если образ называется site:1.0, а не site:latest, пиши как в выводе.'
+docker images`
       },
       {
-        dev: 'BR-SRV', text: 'Compose-файл',
+        dev: 'BR-SRV', text: 'Запустить стек готовым compose.yaml из образа',
         cmd: `mkdir -p /opt/docker
-vim /opt/docker/docker-compose.yml`,
-        file: {
-          path: '/opt/docker/docker-compose.yml',
-          body: `version: '3'
-services:
-  site:
-    image: site:latest
-    container_name: site
-    restart: always
-    ports:
-      - "8080:8080"
-    environment:
-      DB_HOST: db
-      DB_NAME: testdb
-      DB_USER: test
-      DB_PASSWORD: {{PASS}}
-    depends_on:
-      - db
-  db:
-    image: mariadb:latest
-    container_name: db
-    restart: always
-    environment:
-      MYSQL_ROOT_PASSWORD: {{PASS}}
-      MYSQL_DATABASE: testdb
-      MYSQL_USER: test
-      MYSQL_PASSWORD: {{PASS}}`
-        }
+cp /media/cdrom/docker/compose.yaml /opt/docker/ 2>/dev/null || cp /media/cdrom/compose.yaml /opt/docker/
+cd /opt/docker
+ls -l
+docker compose up -d`,
+        note: 'Файл compose.yaml именно из ISO — не пиши свой: эксперт сверяет, что использован предоставленный. Если внутри указаны имена site_latest / mariadb_latest, они должны совпасть с выводом docker images.'
       },
-      { dev: 'BR-SRV', text: 'Запуск', cmd: 'cd /opt/docker\ndocker-compose up -d\ndocker ps' }
+      { dev: 'BR-SRV', text: 'Если compose.yaml требует правки порта', cmd: 'grep -n "ports" -A2 /opt/docker/compose.yaml\ndocker compose down && docker compose up -d' }
     ],
     check: [
-      { dev: 'BR-SRV', cmd: 'docker ps', expect: 'оба контейнера Up' },
-      { dev: 'BR-SRV', cmd: 'curl -sI http://localhost:8080 | head -3', expect: 'HTTP 200' },
-      { dev: 'BR-SRV', cmd: 'docker logs db --tail 20', expect: 'база поднялась, ошибок нет' }
+      { dev: 'BR-SRV', cmd: 'docker ps', expect: 'два контейнера в статусе Up' },
+      { dev: 'BR-SRV', cmd: 'curl -sI http://localhost:8080 | head -3', expect: 'HTTP 200 от testapp' },
+      { dev: 'HQ-SRV', cmd: 'curl -sI http://{{BR_SRV.ip}}:8080 | head -3', expect: 'доступ из другой сети (через экран и туннель)' }
     ],
-    report: [{ req: 'Docker', cmd: 'docker ps\ncurl -sI http://localhost:8080' }],
-    pitfall: 'Имя образа в compose не совпадает с docker images — «manifest unknown». Порт на хосте не опубликован (нет ports) — снаружи 8080 не отвечает. И не сделали restart: always — после перезагрузки ВМ сервис лежит.'
+    report: [{ req: 'пункт 2.6', cmd: 'docker images\ndocker ps\ncurl -sI http://localhost:8080' }],
+    pitfall: 'Переписывают compose.yaml своим — формальное нарушение требования. И не публикуют 8080 на 0.0.0.0 (127.0.0.1:8080) — снаружи порт не отвечает, а проверка идёт извне. Если образы называются site:latest, а в compose стоит site_latest — стек не поднимется.'
   },
   {
-    module: 2, num: 7, title: 'Apache + PHP + MariaDB на HQ-SRV', devices: ['HQ-SRV'], time: '12 мин',
-    why: 'Классический LAMP-стек: веб-приложение из ISO кладём в документ-рут, создаём базу и пользователя, правим конфиг приложения. В ALT пакет Apache называется apache2, а служба — httpd.',
+    module: 2, num: 7, title: 'Веб-приложение на HQ-SRV: Apache + MariaDB + дамп webdb', devices: ['HQ-SRV'], time: '15 мин',
+    why: 'Файлы приложения и dump.sql берут из директории web образа Additional.iso. Обязательные действия: импорт схемы и данных в базу webdb, создание пользователя web с паролем из условия и правами на эту базу, копирование index.php и logo.png в корень сайта, правка учётных данных подключения в index.php.',
     steps: [
+      { dev: 'HQ-SRV', text: 'Установить стек', cmd: 'apt-get install -y apache2 php php-mysqli mariadb-server\nsystemctl enable --now mariadb\nsystemctl enable --now httpd' },
       {
-        dev: 'HQ-SRV', text: 'Установить стек',
-        cmd: `apt-get install -y apache2 php php-mysqli mariadb-server
-systemctl enable --now mariadb
-systemctl enable --now httpd`
-      },
-      {
-        dev: 'HQ-SRV', text: 'Развернуть приложение с ISO',
+        dev: 'HQ-SRV', text: 'Файлы приложения из ISO в корень сайта',
         cmd: `mkdir -p /media/cdrom
 mount /dev/sr0 /media/cdrom
 ls /media/cdrom/web/
-cp -r /media/cdrom/web/* /var/www/html/`
+cp /media/cdrom/web/index.php /media/cdrom/web/logo.png /var/www/html/
+ls -l /var/www/html/`
       },
       {
-        dev: 'HQ-SRV', text: 'База и пользователь',
+        dev: 'HQ-SRV', text: 'База webdb, пользователь web, импорт дампа',
         cmd: `mysql -u root << 'SQLEOF'
 CREATE DATABASE IF NOT EXISTS webdb;
 CREATE USER IF NOT EXISTS 'web'@'localhost' IDENTIFIED BY '{{PASS}}';
 GRANT ALL PRIVILEGES ON webdb.* TO 'web'@'localhost';
 FLUSH PRIVILEGES;
 SQLEOF
-mysql webdb < /media/cdrom/web/dump.sql`
+mysql webdb < /media/cdrom/web/dump.sql
+mysql -u web -p{{PASS}} -e "USE webdb; SHOW TABLES;"`
       },
       {
-        dev: 'HQ-SRV', text: 'Конфиг подключения приложения',
-        cmd: `grep -r "db_host\\|database\\|DB_" /var/www/html/ | head -20
-vim /var/www/html/config.php
+        dev: 'HQ-SRV', text: 'Учётные данные подключения в index.php',
+        cmd: `grep -n -iE "host|user|pass|db|database" /var/www/html/index.php | head -20
+vim /var/www/html/index.php
 systemctl restart httpd`,
-        note: 'В config.php сверяют четыре значения: хост (localhost), имя БД (webdb), пользователь (web) и пароль. Ошибка в любом — сайт отдаёт «Error connecting to database».'
+        note: 'В index.php сверяют четыре значения: хост (localhost), имя БД (webdb), пользователь (web), пароль {{PASS}}. Логотип должен отдаваться по http://…/logo.png — если путь в html другой, правь его, а не перемещай файл.'
       }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'curl -s http://localhost/ | head -20', expect: 'страница приложения' },
-      { dev: 'HQ-SRV', cmd: 'mysql -u web -p{{PASS}} -e "show databases"', expect: 'видна webdb' },
-      { dev: 'HQ-SRV', cmd: 'systemctl status httpd mariadb --no-pager | grep Active', expect: 'обе active (running)' }
+      { dev: 'HQ-SRV', cmd: 'curl -s http://localhost/ | head -20', expect: 'страница приложения без ошибки подключения к БД' },
+      { dev: 'HQ-SRV', cmd: 'curl -sI http://localhost/logo.png | head -3', expect: '200, image/png' },
+      { dev: 'HQ-SRV', cmd: 'mysql -e "SHOW DATABASES;"', expect: 'webdb есть' }
     ],
-    report: [{ req: 'веб-сервер', cmd: 'curl -s http://localhost/\nmysql -e "show databases;"' }],
-    pitfall: 'php-mysqli не стоит — белый экран без ошибок. Права на /var/www/html (www-data не читает файлы после cp без -r или с владельцем root). И SELinux-подобные ограничения на нетипичные порты: для 8080 нужен отдельный Listen и разрешение.'
+    report: [{ req: 'пункт 2.7 — основные параметры', cmd: 'curl -s http://localhost/ | head -20\nmysql -u web -p{{PASS}} -e "SHOW TABLES FROM webdb;"' }],
+    pitfall: 'Дамп импортируют в базу с другим именем (например testdb) — приложение не находит таблицы. Не ставят php-mysqli — белый экран. И забывают, что logo.png должен лежать в корне сайта, а не в /var/www/html/web/.'
   },
   {
-    module: 2, num: 8, title: 'Проброс портов (DNAT) на HQ-RTR и BR-RTR', devices: RTRS, time: '8 мин',
-    why: 'nginx на ISP должен дотянуться до серверов, у которых приватные адреса. Решается правилом PREROUTING DNAT на WAN-интерфейсе роутера: входящее соединение на порт переадресуется внутрь сети. Обязательное дополнение — разрешение в цепочке FORWARD, иначе пакет не пройдёт фильтрацию.',
+    module: 2, num: 8, title: 'Статическая трансляция портов на HQ-RTR и BR-RTR', devices: RTRS, time: '10 мин',
+    why: 'Четыре проброса по КИМу: 8080 → приложение testapp на BR-SRV (на BR-RTR), 8080 → веб-приложение на HQ-SRV (на HQ-RTR), и 2027 → 2027 на оба сервера для внешнего SSH. Правило DNAT обязательно дополняют разрешением в FORWARD.',
     steps: [
       {
-        dev: 'HQ-RTR', text: '8080 → HQ-SRV:80 и SSH → HQ-SRV',
+        dev: 'HQ-RTR', text: '8080 → HQ-SRV и 2027 → HQ-SRV',
         cmd: `iptables -t nat -A PREROUTING -i {{IF_HQRTR_WAN}} -p tcp --dport 8080 -j DNAT --to-destination {{HQ_SRV.ip}}:80
 iptables -A FORWARD -d {{HQ_SRV.ip}} -p tcp --dport 80 -j ACCEPT
 iptables -t nat -A PREROUTING -i {{IF_HQRTR_WAN}} -p tcp --dport {{SSH_PORT}} -j DNAT --to-destination {{HQ_SRV.ip}}:{{SSH_PORT}}
 iptables -A FORWARD -d {{HQ_SRV.ip}} -p tcp --dport {{SSH_PORT}} -j ACCEPT
 service iptables save`,
-        note: 'Если nginx обращается к HQ-RTR по адресу {{HQ_RTR_WAN.ip}}, то цель проброса — этот адрес и порт 8080. Порт 80 снаружи тоже вариант — смотри формулировку задания.'
+        note: 'Веб-приложение на HQ-SRV слушает 80, а снаружи его просят на 8080 — отсюда несоответствие портов в DNAT. Если по факту приложение поднято на 8080, ставь :8080.'
       },
       {
-        dev: 'BR-RTR', text: '8080 → BR-SRV:8080 и SSH',
+        dev: 'BR-RTR', text: '8080 → BR-SRV (testapp) и 2027 → BR-SRV',
         cmd: `iptables -t nat -A PREROUTING -i {{IF_BRRTR_WAN}} -p tcp --dport 8080 -j DNAT --to-destination {{BR_SRV.ip}}:8080
 iptables -A FORWARD -d {{BR_SRV.ip}} -p tcp --dport 8080 -j ACCEPT
 iptables -t nat -A PREROUTING -i {{IF_BRRTR_WAN}} -p tcp --dport {{SSH_PORT}} -j DNAT --to-destination {{BR_SRV.ip}}:{{SSH_PORT}}
 iptables -A FORWARD -d {{BR_SRV.ip}} -p tcp --dport {{SSH_PORT}} -j ACCEPT
-service iptables save`
+service iptables save`,
+        note: 'Путь к BR-SRV идёт через BR-FW, поэтому на экране тоже должно быть разрешено пересылание на {{BR_SRV.ip}} (см. пункт 3.x про фильтрацию) — иначе DNAT отработает, а пакет не дойдёт.'
       }
     ],
     check: [
       { dev: 'HQ-RTR', cmd: 'iptables -t nat -L PREROUTING -n -v', expect: 'два правила DNAT' },
-      { dev: 'ISP', cmd: 'curl -sI http://{{HQ_RTR_WAN.ip}}:8080 | head -3', expect: 'HTTP от HQ-SRV' },
-      { dev: 'ISP', cmd: 'curl -sI http://{{BR_RTR_WAN.ip}}:8080 | head -3', expect: 'HTTP от BR-SRV' }
+      { dev: 'ISP', cmd: 'curl -sI http://{{HQ_RTR_WAN.ip}}:8080 | head -3', expect: 'ответ от веб-приложения HQ-SRV' },
+      { dev: 'ISP', cmd: 'curl -sI http://{{BR_RTR_WAN.ip}}:8080 | head -3', expect: 'ответ от testapp на BR-SRV' },
+      { dev: 'HQ-CLI', cmd: 'ssh -p {{SSH_PORT}} sshuser@{{HQ_RTR_WAN.ip}}', expect: 'SSH через проброс' }
     ],
-    report: [{ req: 'проброс', cmd: 'iptables -t nat -L PREROUTING -n -v' }],
-    pitfall: 'Сделали DNAT, но не пропустили FORWARD — соединение висит. Проброс на -o вместо -i. И MASQUERADE из модуля 1 иногда ломает обратный путь: при проблемах добавляют правило SNAT для трафика роутер → сервер.'
+    report: [{ req: 'пункт 2.8', cmd: 'iptables -t nat -L PREROUTING -n -v\niptables -S FORWARD | head -20' }],
+    pitfall: 'DNAT без правила FORWARD — соединение висит. Проброс на -o вместо -i. И на BR-RTR забывают, что за ним экран: проверять надо не только NAT, но и фильтрацию на BR-FW.'
   },
   {
-    module: 2, num: 9, title: 'nginx: обратный прокси на ISP', devices: ['ISP'], time: '8 мин',
-    why: 'ISP принимает запросы по именам web. и docker. и раздаёт их на внутренние серверы, подставляя заголовки X-Real-IP и Host. Работает это только при правильных A-записях в DNS: имена должны указывать на адреса ISP со стороны нужной сети.',
+    module: 2, num: 9, title: 'Яндекс Браузер на HQ-CLI', devices: ['HQ-CLI'], time: '5 мин',
+    why: 'Отдельный проверяемый пункт: установить браузер и отметить установку в отчёте. Нужен он для дальнейшей проверки https-сайтов под доменным пользователем в задании 3.',
     steps: [
       {
-        dev: 'ISP', text: 'Установить',
-        cmd: 'apt-get install -y nginx\nsystemctl enable nginx'
+        dev: 'HQ-CLI', text: 'Установка',
+        cmd: `apt-cache search yandex
+apt-get install -y yandex-browser-stable
+# если пакета в репозитории нет:
+cd /tmp
+curl -LO "https://repo.yandex.ru/yandex-browser/rpm/stable/x86_64/yandex-browser-current.stable.x86_64.rpm"
+rpm -ivh yandex-browser-current.stable.x86_64.rpm || apt-get install -y ./yandex-browser-current.stable.x86_64.rpm`
+      }
+    ],
+    check: [
+      { dev: 'HQ-CLI', cmd: 'rpm -q yandex-browser-stable', expect: 'имя и версия пакета' },
+      { dev: 'HQ-CLI', cmd: 'yandex-browser --version 2>/dev/null || which yandex-browser', expect: 'браузер найден' }
+    ],
+    report: [{ req: 'пункт 2.9 — установка браузера', cmd: 'rpm -qa | grep yandex' }],
+    pitfall: 'rpm без решения зависимостей ставится, но не запускается. На ВМ без графики проверяют именно rpm -q — скриншот запуска сделать не получится заранее.'
+  }
+);
+
+/* ==================== ЗАДАНИЕ 3 ==================== */
+
+window.DX_TASKS.push(
+  {
+    module: 3, num: 1, title: 'Импорт пользователей в домен скриптом import.sh', devices: ['BR-SRV', 'HQ-CLI'], time: '12 мин',
+    why: 'Пользователей не создают вручную: в корне Additional.iso лежат скрипт import.sh и файл users.csv; скрипт должен импортировать пользователей со своими паролями и атрибутами. Отдельно проверяется, что импортированный пользователь может войти на HQ-CLI.',
+    steps: [
+      {
+        dev: 'BR-SRV', text: 'Смонтировать ISO и посмотреть содержимое',
+        cmd: `mkdir -p /media/cdrom
+mount /dev/sr0 /media/cdrom
+ls -l /media/cdrom/
+head -5 /media/cdrom/users.csv
+cat /media/cdrom/import.sh`
       },
       {
-        dev: 'ISP', text: 'Конфиг проксирования',
+        dev: 'BR-SRV', text: 'Запустить импорт',
+        cmd: `cp /media/cdrom/import.sh /media/cdrom/users.csv /root/
+cd /root
+chmod +x import.sh
+./import.sh
+echo "exit=$?"`
+      },
+      {
+        dev: 'BR-SRV', text: 'Если падает — чинить окружение, а не переписывать скрипт',
+        cmd: `bash -x ./import.sh 2>&1 | head -30
+file users.csv
+sed -i 's/\\r$//' users.csv
+sed -i 's/\\r$//' import.sh
+./import.sh`,
+        note: 'Частые причины: CRLF в csv и в скрипте, относительный путь к users.csv, остановленная служба samba. Сначала bash -x — он покажет строку, на которой всё падает.'
+      },
+      { dev: 'HQ-CLI', text: 'Проверить вход импортированного пользователя', cmd: 'id <логин_из_users.csv>\nsu - <логин_из_users.csv> -c "id"' }
+    ],
+    check: [
+      { dev: 'BR-SRV', cmd: 'samba-tool user list | wc -l', expect: 'больше на число строк в users.csv' },
+      { dev: 'BR-SRV', cmd: 'samba-tool user show <логин> | head -15', expect: 'атрибуты перенеслись из csv' },
+      { dev: 'HQ-CLI', cmd: 'getent passwd <логин>', expect: 'SSSD видит пользователя' }
+    ],
+    report: [{ req: 'пункт 3.1', cmd: 'samba-tool user list\nwc -l users.csv' }],
+    pitfall: 'Пароли из csv короче 8 символов не проходят политику из пункта 2.1: импорт падает на части пользователей, а скрипт возвращает 0. Сравнивай число учётных записей до и после.'
+  },
+  {
+    module: 3, num: 2, title: 'Обратный прокси-сервер на ISP: web. и docker.', devices: ['ISP'], time: '15 мин',
+    why: 'По доменным именам клиент должен попадать на нужные приложения: web.au-team.irpo → веб-приложение на HQ-SRV, docker.au-team.irpo → testapp в Docker на BR-SRV. Адреса этих имён по Таблице 3 — интерфейсы самого ISP ({{ISP_BR.ip}} и {{ISP_HQ.ip}}), значит nginx слушает на ISP и раздаёт по server_name.',
+    steps: [
+      { dev: 'ISP', text: 'Установить nginx', cmd: 'apt-get install -y nginx\nsystemctl enable nginx' },
+      {
+        dev: 'ISP', text: 'Виртуальные хосты',
         cmd: 'vim /etc/nginx/conf.d/proxy.conf',
         file: {
           path: '/etc/nginx/conf.d/proxy.conf',
@@ -892,9 +1063,9 @@ service iptables save`
     location / {
         proxy_pass http://{{HQ_RTR_WAN.ip}}:8080;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
     }
 }
 server {
@@ -903,41 +1074,43 @@ server {
     location / {
         proxy_pass http://{{BR_RTR_WAN.ip}}:8080;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
     }
 }`
-        }
+        },
+        note: 'proxy_pass на адреса роутеров, потому что снаружи до приложений ведут пробросы из пункта 2.8: 8080 на HQ-RTR → HQ-SRV:80, 8080 на BR-RTR → BR-SRV:8080. Если задание требует обращаться напрямую к серверам — подставь {{HQ_SRV.ip}}:80 и {{BR_SRV.ip}}:8080 и проверь путь через экран.'
       },
       { dev: 'ISP', text: 'Проверить и применить', cmd: 'nginx -t\nsystemctl restart nginx\nss -tlnp | grep :80' }
     ],
     check: [
-      { dev: 'HQ-CLI', cmd: 'curl -sI http://web.{{DOMAIN}}/ | head -3', expect: 'HTTP 200/302 от внутреннего сервера' },
-      { dev: 'HQ-CLI', cmd: 'curl -sI http://docker.{{DOMAIN}}/ | head -3', expect: 'ответ от Docker-сайта на BR-SRV' },
-      { dev: 'ISP', cmd: 'tail -20 /var/log/nginx/error.log', expect: 'нет upstream timed out / connection refused' }
+      { dev: 'HQ-CLI', cmd: 'curl -sI http://web.{{DOMAIN}}/ | head -3', expect: 'HTTP от приложения HQ-SRV' },
+      { dev: 'HQ-CLI', cmd: 'curl -sI http://docker.{{DOMAIN}}/ | head -3', expect: 'HTTP от testapp' },
+      { dev: 'ISP', cmd: 'tail -20 /var/log/nginx/error.log', expect: 'нет 502 / upstream refused' }
     ],
-    report: [{ req: 'nginx', cmd: 'nginx -t\ncurl -sI http://web.{{DOMAIN}}/' }],
-    pitfall: 'proxy_pass на имя, а DNS на ISP не настроен — 502. Забыли proxy_set_header Host — приложение с виртуальными хостами отдаёт не ту страницу.'
+    report: [{ req: 'пункт 3.2', cmd: 'nginx -t\ncurl -sI http://web.{{DOMAIN}}/\ncurl -sI http://docker.{{DOMAIN}}/' }],
+    pitfall: 'На ISP нет своего DNS — в proxy_pass пиши IP, иначе 502. 502 чаще всего означает не прокси, а забытый проброс 2.8 или DROP на BR-FW.'
   },
   {
-    module: 2, num: 10, title: 'HTTP Basic Auth для сайта на nginx', devices: ['ISP'], time: '5 мин',
-    why: 'Один из виртуальных хостов защищается базовой аутентификацией: файл .htpasswd с логином из задания и две директивы в server-блоке. Проверяют обычно вводом логина/пароля в браузере и ответом 401 без них.',
+    module: 3, num: 3, title: 'Web-based аутентификация на ISP для web.au-team.irpo', devices: ['ISP'], time: '8 мин',
+    why: 'При обращении к web.au-team.irpo клиент должен получить запрос учётных данных: логин WEB, пароль из условия; после успешного входа открывается сайт. К docker.au-team.irpo требование аутентификации не ставится.',
     steps: [
       {
-        dev: 'ISP', text: 'Создать файл паролей',
+        dev: 'ISP', text: 'Файл паролей',
         cmd: `apt-get install -y apache2-utils
 htpasswd -c /etc/nginx/.htpasswd WEB
 # ввести пароль {{PASS}}
-# неинтерактивный вариант:
+# неинтерактивно:
 apt-get install -y openssl
-echo "WEB:$(openssl passwd -apr1 '{{PASS}}')" > /etc/nginx/.htpasswd`
+echo "WEB:$(openssl passwd -apr1 '{{PASS}}')" > /etc/nginx/.htpasswd
+cat /etc/nginx/.htpasswd`
       },
       {
-        dev: 'ISP', text: 'Включить auth в server-блоке web',
+        dev: 'ISP', text: 'Включить auth в сервере web',
         cmd: 'vim /etc/nginx/conf.d/proxy.conf',
         file: {
-          path: '/etc/nginx/conf.d/proxy.conf (server web.{{DOMAIN}})',
+          path: 'в server-блок web.{{DOMAIN}}',
           body: 'auth_basic "Access restricted";\nauth_basic_user_file /etc/nginx/.htpasswd;'
         }
       },
@@ -945,437 +1118,306 @@ echo "WEB:$(openssl passwd -apr1 '{{PASS}}')" > /etc/nginx/.htpasswd`
     ],
     check: [
       { dev: 'HQ-CLI', cmd: 'curl -sI http://web.{{DOMAIN}}/ | head -1', expect: 'HTTP/1.1 401 Unauthorized' },
-      { dev: 'HQ-CLI', cmd: 'curl -s -u WEB:{{PASS}} -I http://web.{{DOMAIN}}/ | head -1', expect: 'HTTP/1.1 200 OK' }
+      { dev: 'HQ-CLI', cmd: 'curl -s -u WEB:{{PASS}} -o /dev/null -w "%{http_code}\\n" http://web.{{DOMAIN}}/', expect: '200' },
+      { dev: 'HQ-CLI', cmd: 'curl -sI http://docker.{{DOMAIN}}/ | head -1', expect: '200 без аутентификации' }
     ],
-    report: [{ req: 'HTTP auth', cmd: 'curl -sI http://web.{{DOMAIN}}/\ncurl -su WEB:{{PASS}} -I http://web.{{DOMAIN}}/' }],
-    pitfall: 'htpasswd запускают без -c и перезаписывают файл, теряя пользователя. Пароль в .htpasswd в открытом виде — 401 всегда. И auth_basic вставили в location, а проверяют корень — различающееся поведение, лучше на уровне server.'
+    report: [{ req: 'пункт 3.3', cmd: 'curl -sI http://web.{{DOMAIN}}/\ncurl -su WEB:{{PASS}} -sI http://web.{{DOMAIN}}/ | head -1' }],
+    pitfall: 'htpasswd без -c при первом создании даёт пустой файл, а с -c при добавлении второго пользователя затирает первого. auth_basic ставят на уровень server, а не location — иначе проверка корня не срабатывает.'
   },
   {
-    module: 2, num: 11, title: 'Яндекс Браузер на HQ-CLI', devices: ['HQ-CLI'], time: '4 мин',
-    why: 'Проверяют установку стороннего rpm-пакета и умение проверить результат. Нужен именно для демонстрации входа на сайт под доменным пользователем.',
+    module: 3, num: 4, title: 'Центр сертификации на HQ-SRV: ГОСТ-сертификаты на 30 дней и https', devices: ['HQ-SRV', 'HQ-CLI', 'ISP'], time: '25 мин',
+    why: 'ЦС разворачивают на HQ-SRV, рекомендуются отечественные алгоритмы (ГОСТ Р 34.10-2012 / Р 34.11-2012), срок действия сертификатов — 30 дней, сертификат ЦС должен быть доверенным на HQ-CLI, затем выдают сертификаты веб-серверам и перенастраивают реверсивный прокси на https. Финальное требование — браузер на https://web.au-team.irpo и https://docker.au-team.irpo без предупреждений.',
     steps: [
       {
-        dev: 'HQ-CLI', text: 'Установка',
-        cmd: `apt-cache search yandex
-apt-get install -y yandex-browser-stable
-# если в репозитории нет:
-cd /tmp
-curl -LO "https://repo.yandex.ru/yandex-browser/rpm/stable/x86_64/yandex-browser-current.stable.x86_64.rpm"
-rpm -ivh yandex-browser-current.stable.x86_64.rpm || yum -y localinstall yandex-browser-current.stable.x86_64.rpm`
+        dev: 'HQ-SRV', text: 'Определиться, чем работаете: готовый ЦС с ISO, КриптоПро или OpenSSL+ГОСТ',
+        cmd: `apt-cache search gost
+apt-cache search crypto-pro
+ls /media/cdrom/ 2>/dev/null
+openssl version
+openssl engine -t -c gost 2>/dev/null || echo "gost engine не виден"`,
+        note: 'КИМ говорит «рекомендуется», поэтому конкретный инструмент задаёт площадка. Если дали КриптоПро или готовый ЦС из Additional.iso — работай им: последовательность та же (свой ЦС → корневой сертификат → выдача серверных на 30 дней → доверие на клиенте → https).'
+      },
+      {
+        dev: 'HQ-SRV', text: 'Вариант OpenSSL+ГОСТ: корневой сертификат ЦС на 30 дней',
+        cmd: `apt-get install -y openssl-gost engine-gost 2>/dev/null || apt-get install -y libgost-openssl
+mkdir -p /etc/pki/ca && cd /etc/pki/ca
+openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 \\
+  -subj "/C=RU/O=au-team/CN=au-team Root CA" -md_gost12_256
+openssl x509 -in ca.crt -noout -subject -dates`,
+        note: 'Набор флагов ГОСТ-подписи зависит от версии OpenSSL и способа подключения модуля (engine или provider). Если модуля нет — ставь обычный RSA и честно скажи эксперту, чем именно работаешь: срок 30 дней и доверие проверяются в любом случае.'
+      },
+      {
+        dev: 'HQ-SRV', text: 'Сертификат для веб-сервера HQ-SRV',
+        cmd: `cd /etc/pki/ca
+openssl req -newkey rsa:2048 -nodes -keyout hq-srv.key -out hq-srv.csr \\
+  -subj "/C=RU/O=au-team/CN=web.{{DOMAIN}}"
+openssl x509 -req -in hq-srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -out hq-srv.crt
+openssl x509 -in hq-srv.crt -noout -dates -subject`
+      },
+      {
+        dev: 'HQ-SRV', text: 'Включить https на Apache',
+        cmd: `mkdir -p /etc/httpd/ssl
+cp /etc/pki/ca/hq-srv.crt /etc/pki/ca/hq-srv.key /etc/httpd/ssl/
+chmod 600 /etc/httpd/ssl/hq-srv.key
+vim /etc/httpd/conf.d/ssl.conf
+systemctl restart httpd
+ss -tlnp | grep :443`,
+        file: {
+          path: '/etc/httpd/conf.d/ssl.conf',
+          body: '<VirtualHost *:443>\n    DocumentRoot /var/www/html\n    ServerName web.{{DOMAIN}}\n    SSLEngine on\n    SSLCertificateFile /etc/httpd/ssl/hq-srv.crt\n    SSLCertificateKeyFile /etc/httpd/ssl/hq-srv.key\n</VirtualHost>'
+        }
+      },
+      {
+        dev: 'BR-SRV', text: 'Сертификат для docker-приложения',
+        cmd: `cd /etc/pki/ca
+openssl req -newkey rsa:2048 -nodes -keyout docker.key -out docker.csr -subj "/C=RU/O=au-team/CN=docker.{{DOMAIN}}"
+openssl x509 -req -in docker.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -out docker.crt
+openssl x509 -in docker.crt -noout -dates`,
+        note: 'Если ЦС центральный и сертификат получают через его интерфейс/CSR — делай по инструкции ЦС. Ключевое: CN должен ровно совпадать с именем, по которому заходят в браузер.'
+      },
+      {
+        dev: 'HQ-CLI', text: 'Добавить сертификат ЦС в доверенные',
+        cmd: `scp {{HQ_SRV.ip}}:/etc/pki/ca/ca.crt /etc/pki/ca-trust/source/anchors/
+update-ca-trust
+# в ALT встречается другой путь:
+cp ca.crt /usr/share/ca-certificates/au-team-ca.crt && update-ca-certificates
+curl -sI https://web.{{DOMAIN}}/ | head -3`,
+        note: 'Проверка «без предупреждений» делается браузером, а не curl: в Яндекс Браузере замок закрыт, в свойствах сертификата цепочка доходит до au-team Root CA. Предупреждение остаётся, если CN не совпал или ЦС добавили в доверие уже после открытия сайта.'
+      },
+      {
+        dev: 'ISP', text: 'Перенастроить реверсивный прокси на https',
+        cmd: 'vim /etc/nginx/conf.d/proxy.conf',
+        file: {
+          path: '/etc/nginx/conf.d/proxy.conf (после перехода на https)',
+          body: `server {
+    listen 80;
+    server_name web.{{DOMAIN}} docker.{{DOMAIN}};
+    return 301 https://\$host\$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name web.{{DOMAIN}};
+    ssl_certificate     /etc/nginx/ssl/web.{{DOMAIN}}.crt;
+    ssl_certificate_key /etc/nginx/ssl/web.{{DOMAIN}}.key;
+    auth_basic "Access restricted";
+    auth_basic_user_file /etc/nginx/.htpasswd;
+    location / {
+        proxy_pass http://{{HQ_RTR_WAN.ip}}:8080;
+        proxy_set_header Host \$host;
+    }
+}
+server {
+    listen 443 ssl;
+    server_name docker.{{DOMAIN}};
+    ssl_certificate     /etc/nginx/ssl/docker.{{DOMAIN}}.crt;
+    ssl_certificate_key /etc/nginx/ssl/docker.{{DOMAIN}}.key;
+    location / {
+        proxy_pass http://{{BR_RTR_WAN.ip}}:8080;
+        proxy_set_header Host \$host;
+    }
+}`
+        },
+        note: 'Сертификаты и ключи прокси кладут на ISP заранее (scp или выдача через ЦС). Не забудь открыть 443 на ISP и добавить iptables-разрешение до смены политики на экране.'
       }
     ],
     check: [
-      { dev: 'HQ-CLI', cmd: 'rpm -q yandex-browser-stable', expect: 'имя и версия пакета' },
-      { dev: 'HQ-CLI', cmd: 'yandex-browser --version', expect: 'версия браузера' }
+      { dev: 'HQ-SRV', cmd: 'openssl x509 -in /etc/pki/ca/hq-srv.crt -noout -dates', expect: 'notAfter — ровно через 30 дней' },
+      { dev: 'HQ-CLI', cmd: 'curl -sI https://web.{{DOMAIN}}/ | head -3', expect: '200 БЕЗ флага -k, то есть доверие установлено' },
+      { dev: 'HQ-CLI', cmd: 'curl -sI https://docker.{{DOMAIN}}/ | head -3', expect: '200' },
+      { dev: 'HQ-CLI', cmd: 'echo | openssl s_client -connect {{ISP_BR.ip}}:443 -servername web.{{DOMAIN}} 2>/dev/null | grep "Verify return code"', expect: 'Verify return code: 0 (ok)' }
     ],
-    report: [{ req: 'браузер', cmd: 'rpm -qa | grep yandex' }],
-    pitfall: 'Ставят rpm без решения зависимостей — пакет установлен, не запускается. На ВМ без графики проверить можно только rpm -q.'
-  },
-  {
-    module: 2, num: 0, title: 'Итоговая проверка модуля 2', devices: ['BR-SRV', 'HQ-SRV', 'HQ-CLI'], time: '6 мин',
-    why: 'Сквозная проверка сервисов модуля: домен, диск, расшаренная папка, время, контейнеры, веб и прокси. Каждая строка — будущий скриншот в отчёт.',
-    steps: [
-      { dev: 'BR-SRV', text: 'Сервисы BR-SRV', cmd: 'samba-tool domain info 127.0.0.1\nsamba-tool user list\ndocker ps\nansible all -m ping' },
-      { dev: 'HQ-SRV', text: 'Сервисы HQ-SRV', cmd: 'cat /proc/mdstat\ndf -h /raid\nshowmount -e localhost\nsystemctl status httpd mariadb named --no-pager | grep Active' },
-      { dev: 'HQ-CLI', text: 'Со стороны клиента', cmd: 'id hquser1\ndf -h | grep nfs\nchronyc sources -v\ncurl -su WEB:{{PASS}} -I http://web.{{DOMAIN}}/' }
+    report: [
+      { req: 'пункт 3.4 — ЦС и сертификаты', cmd: 'openssl x509 -in /etc/pki/ca/ca.crt -noout -subject -dates\nopenssl x509 -in /etc/pki/ca/hq-srv.crt -noout -dates' },
+      { req: 'в браузере', cmd: 'https://web.{{DOMAIN}} — скриншот замка и свойств сертификата' }
     ],
-    report: [{ req: 'финал модуля 2', cmd: 'getent passwd hquser1\ndf -h\ndocker ps' }]
+    pitfall: 'CN=IP вместо имени хоста — браузер ругается даже при доверенном ЦС. Срок 365 дней «по умолчанию» вместо 30 — отдельный снимаемый критерий. И доверие ставят только на клиент, забывая про сам прокси, который тоже проверяет цепочку.'
   }
 );
 
-/* ==================== МОДУЛЬ 3 ==================== */
-
 window.DX_TASKS.push(
   {
-    module: 3, num: 1, title: 'VPN между площадками: WireGuard (и вариант IPsec)', devices: RTRS, time: '15 мин',
-    why: 'GRE из модуля 1 не шифрует трафик. WireGuard поверх существующей связности добавляет шифрование: на каждом конце своя пара ключей, а AllowedIPs задаёт, какие сети вообще пойдут в туннель. Endpoint — адрес другого роутера со стороны ISP.',
+    module: 3, num: 5, title: 'atop на HQ-SRV: непрерывный сбор с интервалом 7 минут', devices: ['HQ-SRV'], time: '8 мин',
+    why: 'atop должен вести непрерывный мониторинг состояния сервера — процессор, оперативная память, дисковые операции, сетевые подключения — с интервалом сбора данных 7 минут. Интервал задают в конфигурации сервиса, иначе после перезагрузки вернётся дефолт.',
     steps: [
       {
-        dev: 'HQ-RTR', text: 'Установить и сгенерировать ключи',
-        cmd: `apt-get install -y wireguard wireguard-tools
-mkdir -p /etc/wireguard && chmod 700 /etc/wireguard
-wg genkey | tee /etc/wireguard/hq-private.key | wg pubkey > /etc/wireguard/hq-public.key
-chmod 600 /etc/wireguard/hq-private.key
-cat /etc/wireguard/hq-public.key`
+        dev: 'HQ-SRV', text: 'Установить и задать интервал',
+        cmd: 'apt-get install -y atop\nvim /etc/atop/atop.conf',
+        file: { path: '/etc/atop/atop.conf', body: 'INTERVAL=420\nLOGOPTS="-a"\nMYGRP="root"' },
+        note: '7 минут = 420 секунд. В старых версиях параметр лежит в /etc/default/atop и задаётся в минутах (7). Проверь, какой файл реально читает unit: systemctl cat atop.'
       },
       {
-        dev: 'BR-RTR', text: 'То же на BR-RTR',
-        cmd: `apt-get install -y wireguard wireguard-tools
-mkdir -p /etc/wireguard && chmod 700 /etc/wireguard
-wg genkey | tee /etc/wireguard/br-private.key | wg pubkey > /etc/wireguard/br-public.key
-chmod 600 /etc/wireguard/br-private.key
-cat /etc/wireguard/br-public.key`,
-        note: 'Обменяйтесь публичными ключами: то, что вывело cat на одной стороне, вписываете в Peer на другой. Приватные ключи не копируют.'
-      },
-      {
-        dev: 'HQ-RTR', text: 'Конфиг wg0',
-        cmd: 'vim /etc/wireguard/wg0.conf',
-        file: {
-          path: '/etc/wireguard/wg0.conf (HQ-RTR)',
-          body: `[Interface]
-PrivateKey = <содержимое hq-private.key>
-Address = {{WG_HQ}}
-ListenPort = 51820
-PostUp = iptables -A FORWARD -i wg0 -j ACCEPT; iptables -A FORWARD -o wg0 -j ACCEPT
-PostDown = iptables -D FORWARD -i wg0 -j ACCEPT; iptables -D FORWARD -o wg0 -j ACCEPT
-
-[Peer]
-PublicKey = <BR_PUBLIC>
-AllowedIPs = {{BR_RTR_LAN.net}}/{{BR_RTR_LAN.pfx}}, {{WG_BR.ip}}/32
-Endpoint = {{BR_RTR_WAN.ip}}:51820
-PersistentKeepalive = 25`
-        }
-      },
-      {
-        dev: 'BR-RTR', text: 'Конфиг wg0',
-        cmd: 'vim /etc/wireguard/wg0.conf',
-        file: {
-          path: '/etc/wireguard/wg0.conf (BR-RTR)',
-          body: `[Interface]
-PrivateKey = <содержимое br-private.key>
-Address = {{WG_BR}}
-ListenPort = 51820
-PostUp = iptables -A FORWARD -i wg0 -j ACCEPT; iptables -A FORWARD -o wg0 -j ACCEPT
-PostDown = iptables -D FORWARD -i wg0 -j ACCEPT; iptables -D FORWARD -o wg0 -j ACCEPT
-
-[Peer]
-PublicKey = <HQ_PUBLIC>
-AllowedIPs = {{HQ_RTR_V100.net}}/{{HQ_RTR_V100.pfx}}, {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}, {{WG_HQ.ip}}/32
-Endpoint = {{HQ_RTR_WAN.ip}}:51820
-PersistentKeepalive = 25`
-        }
-      },
-      { dev: 'оба роутера', text: 'Запуск и автозапуск', cmd: 'systemctl enable --now wg-quick@wg0\nwg show' },
-      {
-        dev: 'если вместо WireGuard требуют IPsec', text: 'Коротко: strongSwan',
-        cmd: `apt-get install -y strongswan
-vim /etc/strongswan/ipsec.conf`,
-        file: {
-          path: '/etc/strongswan/ipsec.conf (эскиз)',
-          body: `conn hq-br
-    left={{HQ_RTR_WAN.ip}}  leftsubnet={{HQ_RTR_V100.net}}/{{HQ_RTR_V100.pfx}},{{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}
-    right={{BR_RTR_WAN.ip}} rightsubnet={{BR_RTR_LAN.net}}/{{BR_RTR_LAN.pfx}}
-    authby=secret
-    auto=start
-    ike=aes256-sha256-modp2048
-    esp=aes256-sha256`
-        },
-        note: 'Секрет — в /etc/strongswan/ipsec.secrets: «{{HQ_RTR_WAN.ip}} {{BR_RTR_WAN.ip}} : PSK "{{PASS}}"». Проверка: strongswan status и ping в чужую сеть.'
+        dev: 'HQ-SRV', text: 'Непрерывный сбор и сетевые счётчики',
+        cmd: `systemctl enable --now atop
+systemctl status atop --no-pager | head -8
+lsmod | grep netatop || modprobe netatop
+ls -l /var/log/atop/ | tail -5`,
+        note: 'Требование включает сетевые подключения — без модуля netatop их не будет, и это отдельный снимаемый пункт.'
       }
     ],
     check: [
-      { dev: 'HQ-RTR', cmd: 'wg show', expect: 'peer с latest handshake и списком AllowedIPs' },
-      { dev: 'HQ-RTR', cmd: 'ping -c3 {{WG_BR.ip}}', expect: 'туннель живёт' },
-      { dev: 'HQ-RTR', cmd: 'ping -c3 {{BR_SRV.ip}}', expect: 'доступ в сеть BR через VPN' }
+      { dev: 'HQ-SRV', cmd: 'grep -i interval /etc/atop/atop.conf', expect: 'INTERVAL=420' },
+      { dev: 'HQ-SRV', cmd: 'systemctl is-enabled atop', expect: 'enabled' },
+      { dev: 'HQ-SRV', cmd: 'atop -r /var/log/atop/atop_$(date +%Y%m%d) -M 2>/dev/null | head -5', expect: 'история читается' }
     ],
-    report: [{ req: 'VPN', cmd: 'wg show\nping -c4 {{BR_SRV.ip}}' }],
-    pitfall: 'AllowedIPs не содержит нужную сеть — трафик идёт в обход туннеля и не шифруется (формально задание не выполнено). Не открыт UDP 51820 на firewall — handshake не происходит. В приватный ключ вставили публичный.'
+    report: [{ req: 'пункт 3.5', cmd: 'systemctl status atop --no-pager\ngrep -i interval /etc/atop/atop.conf' }],
+    pitfall: 'Запустить `atop 420` в интерактиве — это не настройка сервиса, балл не ставят. И не проверить, что логи пишутся: пустой /var/log/atop означает, что сервис не стартовал.'
   },
   {
-    module: 3, num: 2, title: 'Межсетевой экран на роутерах', devices: RTRS, time: '12 мин',
-    why: 'Принцип «запрещено всё, разрешено нужное»: сначала временно открываем всё и добавляем нужные разрешения, проверяем связность — и только потом ставим политику DROP. Так ты не отрезаешь себе SSH посреди экзамена.',
-    steps: [
-      {
-        dev: 'HQ-RTR', text: 'Безопасный старт: всё разрешить',
-        cmd: `iptables -P INPUT ACCEPT
-iptables -P FORWARD ACCEPT
-iptables -P OUTPUT ACCEPT
-iptables -F
-iptables -t nat -F`
-      },
-      {
-        dev: 'HQ-RTR', text: 'Разрешающие правила',
-        cmd: `iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-iptables -A INPUT -i lo -j ACCEPT
-iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-iptables -A INPUT -p tcp --dport 22 -j ACCEPT
-iptables -A INPUT -p tcp --dport {{SSH_PORT}} -j ACCEPT
-iptables -A INPUT -p gre -j ACCEPT
-iptables -A INPUT -p udp --dport 51820 -j ACCEPT
-iptables -A INPUT -p udp --dport 123 -j ACCEPT
-iptables -A INPUT -p ospf -j ACCEPT
-iptables -A INPUT -p icmp -j ACCEPT
-iptables -A FORWARD -i {{IF_HQRTR_LAN}} -o {{IF_HQRTR_WAN}} -j ACCEPT
-iptables -A FORWARD -i {{IF_HQRTR_LAN}}.{{VLAN_SRV}} -o {{IF_HQRTR_WAN}} -j ACCEPT
-iptables -A FORWARD -i {{IF_HQRTR_LAN}}.{{VLAN_CLI}} -o {{IF_HQRTR_WAN}} -j ACCEPT`
-      },
-      {
-        dev: 'HQ-RTR', text: 'Проверить, потом закрывать',
-        cmd: `ping -c3 8.8.8.8   # с HQ-SRV
-ssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}
-iptables -P INPUT DROP
-iptables -P FORWARD DROP
-iptables -t nat -A POSTROUTING -o {{IF_HQRTR_WAN}} -j MASQUERADE
-service iptables save`,
-        note: 'Порядок критичен: политику DROP ставят только после того, как все нужные соединения проверены, и в этот момент должна оставаться открыта SSH-сессия, через которую ты работаешь (правило ESTABLISHED её и спасёт).'
-      },
-      { dev: 'BR-RTR', text: 'Аналогично на BR-RTR', cmd: 'то же, где WAN — {{IF_BRRTR_WAN}}, внутренние — {{IF_BRRTR_LAN}}' }
-    ],
-    check: [
-      { dev: 'HQ-RTR', cmd: 'iptables -L -n -v | head -30', expect: 'цепочки INPUT/FORWARD с политикой DROP и списком ACCEPT' },
-      { dev: 'HQ-SRV', cmd: 'ping -c3 8.8.8.8', expect: 'интернет сохранился' },
-      { dev: 'HQ-CLI', cmd: 'ssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}', expect: 'SSH проходит' }
-    ],
-    report: [{ req: 'МСЭ', cmd: 'iptables -L -n -v\niptables -t nat -L -n -v' }],
-    pitfall: 'Самая частая потеря баллов: поставили DROP и всё сломали, а времени на восстановление нет. Также забывают -p gre и -p ospf — тогда туннель и соседство падают ровно в момент включения экрана. Перед iptables -P DROP — снапшот ВМ в Proxmox, откат занимает 10 секунд.'
-  },
-  {
-    module: 3, num: 3, title: 'Zabbix: мониторинг сети', devices: ['HQ-SRV', 'HQ-CLI', 'BR-SRV', 'HQ-RTR', 'BR-RTR'], time: '18 мин',
-    why: 'HQ-SRV — сервер мониторинга с веб-интерфейсом, все узлы ставят zabbix-agent и сообщают, кому отчитываться. Требуется запись mon. в DNS и доступность веб-интерфейса по имени.',
-    steps: [
-      {
-        dev: 'HQ-SRV', text: 'Пакеты',
-        cmd: `apt-cache search zabbix
-apt-get install -y zabbix-server-mysql zabbix-agent zabbix-web-mysql zabbix-apache-conf`
-      },
-      {
-        dev: 'HQ-SRV', text: 'База данных',
-        cmd: `mysql -u root << 'SQLEOF'
-CREATE DATABASE IF NOT EXISTS zabbix CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
-CREATE USER IF NOT EXISTS 'zabbix'@'localhost' IDENTIFIED BY '{{PASS}}';
-GRANT ALL PRIVILEGES ON zabbix.* TO 'zabbix'@'localhost';
-SET GLOBAL log_bin_trust_function_creators = 1;
-FLUSH PRIVILEGES;
-SQLEOF
-find /usr/share -name "create*.sql.gz" | grep -i zabbix
-zcat /usr/share/zabbix-sql-scripts/mysql/create.sql.gz | mysql -uzabbix -p{{PASS}} zabbix`
-      },
-      {
-        dev: 'HQ-SRV', text: 'Конфиг сервера',
-        cmd: 'vim /etc/zabbix/zabbix_server.conf',
-        file: {
-          path: '/etc/zabbix/zabbix_server.conf (строки)',
-          body: 'DBHost=localhost\nDBName=zabbix\nDBUser=zabbix\nDBPassword={{PASS}}'
-        }
-      },
-      {
-        dev: 'HQ-SRV', text: 'DNS-запись и запуск',
-        cmd: `echo "mon  IN  A  {{HQ_SRV.ip}}" >> /etc/bind/{{DOMAIN}}.zone
-sed -i "s/^        20[0-9]*/        $(date +%Y%m%d)01/" /etc/bind/{{DOMAIN}}.zone
-systemctl restart named
-systemctl enable --now zabbix-server zabbix-agent httpd
-tail -20 /var/log/zabbix/zabbix_server.log`,
-        note: 'После правки зоны обязательно поднимите serial — иначе кэш не обновится. Веб-интерфейс: http://mon.{{DOMAIN}}/zabbix, вход Admin / zabbix.'
-      },
-      {
-        dev: 'остальные узлы', text: 'Агенты',
-        cmd: `apt-get install -y zabbix-agent
-sed -i "s/^Server=.*/Server={{HQ_SRV.ip}}/; s/^ServerActive=.*/ServerActive={{HQ_SRV.ip}}/" /etc/zabbix/zabbix_agentd.conf
-sed -i "s/^Hostname=.*/Hostname=$(hostname -f)/" /etc/zabbix/zabbix_agentd.conf
-systemctl enable --now zabbix-agent
-iptables -A INPUT -s {{HQ_SRV.ip}} -p tcp --dport 10050 -j ACCEPT`,
-        note: 'На узлах без брандмауэра правило iptables можно пропустить. Hostname должен совпадать с именем хоста, который добавишь в веб-интерфейсе, — иначе данные не привяжутся.'
-      },
-      { dev: 'HQ-SRV', text: 'Добавление узлов в веб-интерфейсе', cmd: 'Data collection → Hosts → Create host: имя = Hostname агента, Group = Zabbix servers, Agent interfaces = IP узла:10050' }
-    ],
-    check: [
-      { dev: 'HQ-SRV', cmd: 'zabbix_get -s {{BR_SRV.ip}} -k system.hostname', expect: 'имя узла — агент отвечает' },
-      { dev: 'HQ-SRV', cmd: 'systemctl status zabbix-server --no-pager | grep Active', expect: 'active (running)' },
-      { dev: 'HQ-CLI', cmd: 'nslookup mon.{{DOMAIN}}', expect: '{{HQ_SRV.ip}}' }
-    ],
-    report: [{ req: 'мониторинг', cmd: 'zabbix_get -s {{HQ_CLI.ip}} -k system.uptime\nzabbix_get -s {{BR_SRV.ip}} -k system.uptime' }],
-    pitfall: 'Схема БД не импортирована — сервер стартует и падает с «table zabbix.* doesn\'t exist». Не отключили SELinux-подобные ограничения / не открыли 10050 — узлы красным. Разные Hostname в конфиге и в веб-интерфейсе — «host not found».'
-  },
-  {
-    module: 3, num: 4, title: 'Централизованные логи: rsyslog + logrotate', devices: ['HQ-SRV', 'HQ-RTR', 'BR-RTR', 'BR-SRV', 'HQ-CLI'], time: '10 мин',
-    why: 'HQ-SRV собирает события с узлов на UDP/TCP 514 и раскладывает их по каталогам вида /opt/logs/имя-узла/программа.log. logrotate не даёт этим файлам съесть диск: ротация раз в неделю, 4 архива, сжатие.',
-    steps: [
-      {
-        dev: 'HQ-SRV', text: 'Сервер логов',
-        cmd: 'apt-get install -y rsyslog\nmkdir -p /opt/logs && chmod 755 /opt/logs\nvim /etc/rsyslog.conf',
-        file: {
-          path: '/etc/rsyslog.conf (раскомментировать / добавить)',
-          body: 'module(load="imudp")\ninput(type="imudp" port="514")\nmodule(load="imtcp")\ninput(type="imtcp" port="514")\n\n$template RemoteLogs,"/opt/logs/%HOSTNAME%/%PROGRAMNAME%.log"\n*.warn ?RemoteLogs\n& stop'
-        }
-      },
-      { dev: 'HQ-SRV', text: 'Запуск и проверка порта', cmd: 'systemctl enable --now rsyslog\nss -ulnp | grep 514\nss -tlnp | grep 514' },
-      {
-        dev: 'остальные узлы', text: 'Отправка на сервер',
-        cmd: `apt-get install -y rsyslog
-echo '*.warn   @{{HQ_SRV.ip}}:514' >> /etc/rsyslog.conf
-systemctl restart rsyslog
-logger -p user.warn "Тест rsyslog с $(hostname)"`,
-        note: 'Один @ = UDP, два @@ = TCP. В задании обычно указан транспорт — проверь формулировку.'
-      },
-      { dev: 'HQ-SRV', text: 'logrotate', cmd: 'vim /etc/logrotate.d/remote-logs', file: { path: '/etc/logrotate.d/remote-logs', body: '/opt/logs/*/*.log {\n    weekly\n    rotate 4\n    compress\n    missingok\n    notifempty\n    create 644 root root\n    postrotate\n        systemctl reload rsyslog 2>/dev/null || true\n    endscript\n}' } },
-      { dev: 'HQ-SRV', text: 'Тест ротации', cmd: 'logrotate -d /etc/logrotate.d/remote-logs\nlogrotate -f /etc/logrotate.d/remote-logs' }
-    ],
-    check: [
-      { dev: 'HQ-SRV', cmd: 'ls /opt/logs/', expect: 'появились каталоги с именами узлов' },
-      { dev: 'HQ-SRV', cmd: 'grep "Тест rsyslog" /opt/logs/*/*.log', expect: 'сообщение с клиента дошло' }
-    ],
-    report: [{ req: 'логи', cmd: 'ls -lR /opt/logs | head -30\ncat /opt/logs/{{DOMAIN}}/*.log | tail -10' }],
-    pitfall: '& stop в конце правила сервера без него логи дублируются в /var/log/messages. Порт 514 не открыт на сервере — клиент «молча» не добирается (UDP ошибок не показывает). Имя узла в %HOSTNAME% не совпадает с ожидаемым из-за неверного FQDN.'
-  },
-  {
-    module: 3, num: 5, title: 'Сетевая печать CUPS', devices: ['HQ-SRV', 'HQ-CLI'], time: '8 мин',
-    why: 'HQ-SRV — сервер печати с виртуальным PDF-принтером, HQ-CLI подключается к нему по IPP. Проверяют, что веб-интерфейс CUPS доступен из локальных сетей и что задание уходит на сервер.',
+    module: 3, num: 6, title: 'Принт-сервер CUPS: виртуальный PDF-принтер', devices: ['HQ-SRV', 'HQ-CLI'], time: '12 мин',
+    why: 'На HQ-SRV публикуют виртуальный pdf-принтер, на HQ-CLI его подключают и назначают принтером по умолчанию. Проверяют не установку, а состояние: lpstat показывает принтер и имя по умолчанию.',
     steps: [
       {
         dev: 'HQ-SRV', text: 'Установить и открыть доступ',
         cmd: 'apt-get install -y cups cups-pdf\nvim /etc/cups/cupsd.conf',
         file: {
           path: '/etc/cups/cupsd.conf (фрагменты)',
-          body: `Port 631
-Listen 0.0.0.0:631
-
-<Location />
-  Order allow,deny
-  Allow from {{HQ_RTR_V100.net}}/{{HQ_RTR_V100.pfx}}
-  Allow from {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}
-</Location>
-
-<Location /admin>
-  Order allow,deny
-  Allow all
-</Location>`
+          body: 'Port 631\nListen 0.0.0.0:631\n\n<Location />\n  Order allow,deny\n  Allow from {{HQ_RTR_V100.net}}/{{HQ_RTR_V100.pfx}}\n  Allow from {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}\n</Location>'
         }
       },
       {
-        dev: 'HQ-SRV', text: 'Принтер и запуск',
+        dev: 'HQ-SRV', text: 'Опубликовать принтер',
         cmd: `systemctl enable --now cups
-lpadmin -p PDF -v cups-pdf:/ -m CUPS-PDF.ppd -E
-lpadmin -d PDF
+lpadmin -p PDF -v cups-pdf:/ -m everywhere -E
+lpadmin -p PDF -o printer-is-shared=true
 lpstat -p -d`
       },
+      { dev: 'HQ-SRV', text: 'Разрешить 631', cmd: 'iptables -A INPUT -p tcp --dport 631 -j ACCEPT\nservice iptables save' },
       {
-        dev: 'HQ-CLI', text: 'Подключение к сетевому принтеру',
+        dev: 'HQ-CLI', text: 'Подключить и сделать по умолчанию',
         cmd: `apt-get install -y cups cups-client
 lpadmin -p HQ-PDF -v ipp://{{HQ_SRV.ip}}:631/printers/PDF -m everywhere -E
+lpadmin -d HQ-PDF
 lpstat -p -d
 echo "тест" | lp -d HQ-PDF`
       }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'lpstat -p -d', expect: 'PDF принимает задания, задан по умолчанию' },
-      { dev: 'HQ-SRV', cmd: 'ls /var/spool/cups-pdf/$(whoami)/', expect: 'появился PDF после теста с клиента' },
-      { dev: 'HQ-CLI', cmd: 'lpstat -o', expect: 'задание в очереди' }
+      { dev: 'HQ-SRV', cmd: 'lpstat -p PDF', expect: 'printer PDF is idle — enabled, accepting jobs, shared' },
+      { dev: 'HQ-CLI', cmd: 'lpstat -d', expect: 'system default destination: HQ-PDF' },
+      { dev: 'HQ-SRV', cmd: 'ls /var/spool/cups-pdf/', expect: 'PDF появился после теста с клиента' }
     ],
-    report: [{ req: 'печать', cmd: 'lpstat -p -d\nlpq' }],
-    pitfall: 'Оставили Listen localhost:631 — снаружи порт недоступен. На клиентах принтер добавляют URI без /printers/имя. Правило firewall на 631 забыли — очередь висит '
+    report: [{ req: 'пункт 3.6', cmd: 'lpstat -p -d' }],
+    pitfall: 'Оставляют Listen localhost:631 — принтер не виден снаружи. На клиенте не выполняют lpadmin -d: принтер подключён, но не по умолчанию, а это отдельный критерий.'
   },
   {
-    module: 3, num: 6, title: 'Ansible playbook: инвентаризация узлов', devices: ['BR-SRV'], time: '10 мин',
-    why: 'Один запуск playbook собирает с всех узлов hostname, адреса, ОС, число CPU и объём RAM и складывает по файлу на узел в /etc/ansible/PC-INFO. Это связывает задание 5 модуля 2 (Ansible) с требованием отчётности.',
+    module: 3, num: 7, title: 'Инвентаризация HQ-SRV и HQ-CLI через Ansible', devices: ['BR-SRV'], time: '14 мин',
+    why: 'Плейбук берут из Additional.iso из директории playbook, размещают в /etc/ansible; он собирает имя компьютера и IP-адрес и пишет отчёты в поддиректорию PC-INFO в формате .yml, где имя файла — имя инвентаризированной машины. Для этого пункта в инвентаре ровно две машины: HQ-SRV и HQ-CLI.',
     steps: [
       {
-        dev: 'BR-SRV', text: 'Взять playbook с ISO или создать',
+        dev: 'BR-SRV', text: 'Взять плейбук из ISO',
         cmd: `mount /dev/sr0 /media/cdrom 2>/dev/null
-ls /media/cdrom/ansible/ 2>/dev/null
-cp /media/cdrom/ansible/playbook.yml /etc/ansible/ 2>/dev/null
-mkdir -p /etc/ansible/PC-INFO
-vim /etc/ansible/playbook.yml`,
+ls /media/cdrom/playbook/
+cp /media/cdrom/playbook/*.yml /etc/ansible/
+ls -l /etc/ansible/*.yml`
+      },
+      {
+        dev: 'BR-SRV', text: 'Инвентарь для этого пункта',
+        cmd: 'vim /etc/ansible/inventory-inv.yml',
+        file: {
+          path: '/etc/ansible/inventory-inv.yml',
+          body: 'all:\n  hosts:\n    hq-srv.{{DOMAIN}}:\n      ansible_user: sshuser\n      ansible_port: {{SSH_PORT}}\n    hq-cli.{{DOMAIN}}:\n      ansible_user: sshuser\n      ansible_port: {{SSH_PORT}}'
+        },
+        note: 'Основной инвентарь из пункта 2.5 лучше не трогать — запуск с -i /etc/ansible/inventory-inv.yml, и четыре узла задания 2 останутся как были.'
+      },
+      {
+        dev: 'BR-SRV', text: 'Если плейбука в ISO нет — собрать',
+        cmd: 'vim /etc/ansible/playbook.yml',
         file: {
           path: '/etc/ansible/playbook.yml',
           body: `---
-- name: Inventory nodes
+- name: Inventory workstations
   hosts: all
   gather_facts: yes
   tasks:
-    - name: Collect system info
-      shell: |
-        echo "hostname: $(hostname -f)"
-        echo "ip: $(hostname -I | tr -s ' ')"
-        echo "os: $(cat /etc/altlinux-release 2>/dev/null || head -1 /etc/os-release)"
-        echo "cpu_count: $(nproc)"
-        echo "ram_mb: $(free -m | awk '/^Mem/{print $2}')"
-      register: info
-
-    - name: Save to PC-INFO
+    - name: Collect name and address
       copy:
-        content: "{{ info.stdout }}\\n"
-        dest: "/etc/ansible/PC-INFO/{{ inventory_hostname }}.yml"
+        content: |
+          hostname: {{ '{{' }} ansible_facts.nodename {{ '}}' }}
+          ip: {{ '{{' }} ansible_facts.default_ipv4.address {{ '}}' }}
+        dest: "/etc/ansible/PC-INFO/{{ '{{' }} inventory_hostname_short {{ '}}' }}.yml"
       delegate_to: localhost`
         }
       },
-      { dev: 'BR-SRV', text: 'Запуск', cmd: 'ansible-playbook /etc/ansible/playbook.yml' }
+      { dev: 'BR-SRV', text: 'Запуск', cmd: 'mkdir -p /etc/ansible/PC-INFO\nansible-playbook -i /etc/ansible/inventory-inv.yml /etc/ansible/playbook.yml' }
     ],
     check: [
-      { dev: 'BR-SRV', cmd: 'ls -l /etc/ansible/PC-INFO/', expect: 'по файлу на каждый узел' },
-      { dev: 'BR-SRV', cmd: 'cat /etc/ansible/PC-INFO/hq-srv.{{DOMAIN}}.yml', expect: 'заполненные поля' }
+      { dev: 'BR-SRV', cmd: 'ls -l /etc/ansible/PC-INFO/', expect: 'hq-srv.yml и hq-cli.yml' },
+      { dev: 'BR-SRV', cmd: 'cat /etc/ansible/PC-INFO/hq-srv.yml', expect: 'заполненные hostname и ip' }
     ],
-    report: [{ req: 'инвентаризация', cmd: 'ansible-playbook /etc/ansible/playbook.yml\nls -l /etc/ansible/PC-INFO/' }],
-    pitfall: 'Playbook не видит узлы — не настроен inventory из модуля 2 или не разослан ключ. FAILED на одном узле не отменяет остальные: проверяй вывод построчно, а не только итоговый «ok».'
+    report: [{ req: 'пункт 3.7', cmd: 'ansible-playbook /etc/ansible/playbook.yml\nls -l /etc/ansible/PC-INFO/\ncat /etc/ansible/PC-INFO/hq-cli.yml' }],
+    pitfall: 'Файлы называют с доменом (hq-srv.au-team.irpo.yml) — а требуется имя компьютера, бери inventory_hostname_short или nodename. PC-INFO создают заранее: delegate_to localhost каталог не создаёт.'
   },
   {
-    module: 3, num: 7, title: 'fail2ban на HQ-SRV', devices: ['HQ-SRV'], time: '6 мин',
-    why: 'fail2ban читает лог аутентификации и банит IP по правилу jail: после maxretry неудачных попыток на findtime секунд. Порт в jail обязан совпадать с реальным портом SSH, иначе фильтр не находит строки.',
+    module: 3, num: 8, title: 'fail2ban на HQ-SRV: защита SSH от перебора', devices: ['HQ-SRV'], time: '8 мин',
+    why: 'Три проверяемых числа: порт SSH ({{SSH_PORT}}), три неуспешные авторизации — адрес в бане, бан на 1 минуту. Правят jail.local, чтобы не трогать файлы поставки.',
     steps: [
       {
-        dev: 'HQ-SRV', text: 'Установить и настроить jail',
+        dev: 'HQ-SRV', text: 'Установить и настроить',
         cmd: 'apt-get install -y fail2ban\nvim /etc/fail2ban/jail.local',
         file: {
           path: '/etc/fail2ban/jail.local',
-          body: `[DEFAULT]
-bantime  = 60
-findtime = 60
-maxretry = 3
-
-[sshd]
-enabled  = true
-port     = {{SSH_PORT}}
-logpath  = %(sshd_log)s
-# в ALT встречается /var/log/secure или /var/log/auth.log — проверь, какой пишется
-backend  = polling`
-        }
+          body: '[DEFAULT]\nbantime  = 60\nfindtime = 60\nmaxretry = 3\n\n[sshd]\nenabled  = true\nport     = {{SSH_PORT}}\nlogpath  = /var/log/secure\nbackend  = polling'
+        },
+        note: 'В ALT лог аутентификации чаще /var/log/secure, а не auth.log — проверь `ls -l /var/log/*secure* /var/log/auth*` и поставь тот, куда реально пишет sshd.'
       },
       { dev: 'HQ-SRV', text: 'Запуск', cmd: 'systemctl enable --now fail2ban\nfail2ban-client status\nfail2ban-client status sshd' }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'fail2ban-client status sshd', expect: 'Filter and active: sshd, Count currently banned' },
-      { dev: 'HQ-RTR', text: '', cmd: 'for i in 1 2 3; do ssh -p {{SSH_PORT}} wrong@{{HQ_SRV.ip}}; done', expect: 'после третьей попытки SSH с этого IP перестаёт отвечать' },
-      { dev: 'HQ-SRV', cmd: 'iptables -L f2b-sshd -n', expect: 'цепочка с DROP по бан-листу' }
+      { dev: 'HQ-SRV', cmd: 'fail2ban-client get sshd bantime', expect: '60' },
+      { dev: 'HQ-SRV', cmd: 'fail2ban-client get sshd maxretry', expect: '3' },
+      { dev: 'HQ-RTR', cmd: 'for i in 1 2 3 4; do ssh -p {{SSH_PORT}} wrong@{{HQ_SRV.ip}}; done', expect: 'после трёх попыток адрес заблокирован' },
+      { dev: 'HQ-SRV', cmd: 'fail2ban-client status sshd', expect: 'Currently banned: 1' }
     ],
-    report: [{ req: 'fail2ban', cmd: 'fail2ban-client status sshd' }],
-    pitfall: 'Порт 22 вместо {{SSH_PORT}} — бан не срабатывает никогда. Неверный logpath — jail «активен», но фильтрует ноль записей. Разбанить свой IP: fail2ban-client set sshd unbanip <IP>.'
+    report: [{ req: 'пункт 3.8', cmd: 'fail2ban-client status sshd' }],
+    pitfall: 'Порт 22 вместо {{SSH_PORT}} — фильтр не срабатывает никогда. Неверный logpath — jail «активен», но банит ноль адресов. Разбанить себя: fail2ban-client set sshd unbanip <IP>.'
   },
   {
-    module: 3, num: 8, title: 'Резервное копирование (Кибер Бэкап)', devices: ['HQ-SRV', 'HQ-CLI'], time: '15 мин',
-    why: 'HQ-SRV — сервер управления, HQ-CLI — узел хранения. Создаются организация, администратор, два плана (файлы /etc и база webdb) и запуск вручную. Баллы ставят за факт успешного задания копирования, а не за установку пакета.',
+    module: 3, num: 9, title: 'Резервное копирование HQ-SRV (Кибер Бэкап 18)', devices: ['HQ-SRV', 'HQ-CLI'], time: '20 мин',
+    why: 'На HQ-SRV разворачивают ПО для резервного копирования и восстановления с защитой от вирусов-шифровальщиков (рекомендован Кибер Бэкап 18 или функциональный аналог), настраивают подразделение irpo и администратора irpoadmin, ставят на HQ-CLI агент с функциями узла хранилища, создают устройство хранения /backup, план на директорию /etc со всеми поддиректориями и выполняют копирование.',
     steps: [
       {
-        dev: 'HQ-SRV', text: 'Установить сервер управления',
+        dev: 'HQ-SRV', text: 'Сервер управления',
         cmd: `mkdir -p /media/kib
 mount /dev/sr1 /media/kib 2>/dev/null || mount /dev/sr0 /media/kib
 ls /media/kib/
-rpm -ivh /media/kib/kiberbackup-management-server-*.rpm 2>/dev/null || apt-get install -y kiberbackup-management-server
-systemctl enable --now kiberbackup-management`
+rpm -ivh /media/kib/*management-server*.rpm 2>/dev/null || apt-get install -y kiberbackup-management-server
+systemctl enable --now kiberbackup-management
+ss -tlnp | grep 9877`
       },
       {
-        dev: 'HQ-CLI', text: 'Узел хранения',
+        dev: 'HQ-CLI', text: 'Агент с функциями узла хранилища',
         cmd: `mount /dev/sr0 /mnt 2>/dev/null
-rpm -ivh /mnt/kiberbackup-storage-node-*.rpm 2>/dev/null || apt-get install -y kiberbackup-storage-node
+rpm -ivh /mnt/*storage-node*.rpm 2>/dev/null || apt-get install -y kiberbackup-storage-node
 mkdir -p /backup
 chown kiberbackup:kiberbackup /backup 2>/dev/null || chmod 777 /backup`
       },
       {
-        dev: 'HQ-SRV', text: 'Веб-интерфейс: первичная настройка',
+        dev: 'HQ-SRV', text: 'Первичная настройка в веб-интерфейсе',
         cmd: 'открыть http://{{HQ_SRV.ip}}:9877',
-        note: '1) принять лицензионное соглашение; 2) Добавить организацию — irpo; 3) Создать администратора — irpoadmin / {{PASS}}; 4) Инфраструктура → Добавить узел хранения → IP {{HQ_CLI.ip}} → путь /backup.'
+        note: '1) принять лицензионное соглашение; 2) создать подразделение irpo; 3) создать пользователя с правами администратора irpoadmin / {{PASS}}; 4) Инфраструктура → добавить узел хранения: IP {{HQ_CLI.ip}}, путь /backup.'
       },
       {
-        dev: 'HQ-SRV', text: 'Планы резервного копирования',
-        cmd: 'создать два плана',
-        note: 'План 1: Объект — Файлы и папки → /etc; Хранилище — HQ-CLI:/backup; Расписание — дежурное. План 2: Объект — Базы данных → MariaDB → webdb. Для каждого — Выполнить сейчас, дождаться Completed.'
+        dev: 'HQ-SRV', text: 'План и выполнение копирования',
+        cmd: 'создать план → Выполнить сейчас',
+        note: 'Объект: Файлы и папки → /etc и все поддиректории. Хранилище: HQ-CLI → /backup. Обязательно запустить копирование вручную и дождаться статуса Completed — план сам по себе не выполняется. План на базу данных в этом КИМе не требуется.'
       }
     ],
     check: [
       { dev: 'HQ-SRV', cmd: 'ss -tlnp | grep 9877', expect: 'сервер управления слушает' },
-      { dev: 'HQ-CLI', cmd: 'ls -l /backup', expect: 'появились каталоги заданий' },
-      { dev: 'HQ-SRV', cmd: 'в веб-интерфейсе: Активности', expect: 'оба задания со статусом Completed' }
+      { dev: 'HQ-CLI', cmd: 'ls -l /backup', expect: 'видны данные задания' },
+      { dev: 'HQ-SRV', cmd: 'в веб-интерфейсе: Активности', expect: 'Completed по плану на /etc' }
     ],
-    report: [{ req: 'бэкап', cmd: 'ls -l /backup' }],
-    pitfall: 'Узел хранения не добавлен (или недоступен по сети) — планы создаются, но падают. На HQ-CLI нет прав на /backup — «access denied» в активностях. Не указали агента/инфраструктуру, и задание «успешно» копирует пустоту.'
+    report: [{ req: 'пункт 3.9', cmd: 'ls -l /backup' }, { req: 'в веб-интерфейсе', cmd: 'скриншот плана и активности со статусом Completed' }],
+    pitfall: 'План создали, копирование не запустили — «выполните резервное копирование» это отдельный критерий. Узел хранения недоступен из-за фильтра на BR-FW. И защита от шифровальщиков (иммутабельное хранилище) — отдельная галка, если её просят, проверь что она стоит.'
   },
   {
-    module: 3, num: 0, title: 'Итоговая проверка модуля 3', devices: ALL6, time: '6 мин',
-    why: 'Последний прогон: шифрованный канал, экран, мониторинг, логи, защита от подбора и наличие копий. Если что-то из этого не работает, быстрее чинить сейчас, чем на проверке экспертом.',
+    module: 3, num: 0, title: 'Итоговая проверка задания 3', devices: ['HQ-CLI', 'HQ-SRV', 'BR-SRV'], time: '6 мин',
+    why: 'Финальный прогон с клиента: доменные пользователи из импорта, https без предупреждений, веб-аутентификация, принтер по умолчанию, мониторинг и наличие копии.',
     steps: [
-      { dev: 'HQ-RTR', text: 'VPN и экран', cmd: 'wg show\niptables -L -n -v | head -20\nping -c3 {{BR_SRV.ip}}' },
-      { dev: 'HQ-SRV', text: 'Сервисы', cmd: 'systemctl status zabbix-server rsyslog fail2ban --no-pager | grep Active\nls /opt/logs/' },
-      { dev: 'HQ-CLI', text: 'Клиентская часть', cmd: 'zabbix_get -s {{HQ_CLI.ip}} -k system.uptime 2>/dev/null\nlpstat -p\nls /backup' }
+      { dev: 'HQ-CLI', text: 'Сквозные проверки', cmd: 'id <логин_из_users.csv>\ncurl -sI http://web.{{DOMAIN}}/ | head -1\ncurl -su WEB:{{PASS}} -o /dev/null -w "%{http_code}\\n" http://web.{{DOMAIN}}/\ncurl -sI https://web.{{DOMAIN}}/ | head -3\ncurl -sI https://docker.{{DOMAIN}}/ | head -3\nlpstat -d' },
+      { dev: 'HQ-SRV', text: 'Сервисы', cmd: 'systemctl status atop fail2ban cups httpd named --no-pager | grep Active\nopenssl x509 -in /etc/pki/ca/hq-srv.crt -noout -dates\ngrep -i interval /etc/atop/atop.conf' },
+      { dev: 'BR-SRV', text: 'BR-сторона', cmd: 'docker ps\nls -l /etc/ansible/PC-INFO/\ncat /etc/ansible/PC-INFO/hq-cli.yml\nsamba-tool user list | tail -10' }
     ],
-    report: [{ req: 'финал модуля 3', cmd: 'wg show\niptables -L INPUT -n -v\nfail2ban-client status sshd' }]
+    report: [{ req: 'финал задания 3', cmd: 'curl -sI https://web.{{DOMAIN}}/\nfail2ban-client status sshd\nlpstat -p -d' }]
   }
 );
-

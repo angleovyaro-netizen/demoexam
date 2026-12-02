@@ -74,6 +74,7 @@ body {
 .dev.srv { background: #14663f; }
 .dev.cli { background: #6b3fa0; }
 .dev.net { background: #1f5c8b; }
+.dev.fw { background: #9a3412; }
 .steptext { font-size: .93em; color: var(--ink); }
 .note { font-size: .88em; color: var(--muted); margin: 6px 0; }
 .hint { font-size: .88em; background: #fff8e6; border-left: 3px solid #e0b400; padding: 8px 11px; border-radius: 0 6px 6px 0; margin: 6px 0; }

@@ -141,7 +141,7 @@
 
   function devBadge(dev) {
     var s = document.createElement('span');
-    var cls = /SRV/.test(dev) ? 'srv' : /CLI/.test(dev) ? 'cli' : /RTR|ISP/.test(dev) ? 'net' : '';
+    var cls = /SRV/.test(dev) ? 'srv' : /CLI/.test(dev) ? 'cli' : /FW/.test(dev) ? 'fw' : /RTR|ISP/.test(dev) ? 'net' : '';
     s.className = 'dev ' + cls;
     s.textContent = dev;
     return s;
@@ -305,18 +305,24 @@
     return s.filter(Boolean).join(' \u0001 ').toLowerCase();
   }
 
-  /* ---------------- адресация ---------------- */
+  /* ---------------- таблицы из КИМа ---------------- */
 
-  function renderAddr() {
-    var host = document.getElementById('addrTable');
-    if (!host || !ADDR.length) return;
+  function renderTable(hostId, headers, rows) {
+    var host = document.getElementById(hostId);
+    if (!host || !rows || !rows.length) return;
     host.innerHTML = '';
     var table = document.createElement('table');
     table.className = 'addr';
     var thead = document.createElement('thead');
-    thead.innerHTML = '<tr><th>Узел</th><th>Интерфейс</th><th>Адрес</th><th>Маска</th><th>VLAN</th><th>Назначение</th></tr>';
+    var htr = document.createElement('tr');
+    (headers || []).forEach(function (h) {
+      var th = document.createElement('th');
+      th.textContent = h;
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
     var tb = document.createElement('tbody');
-    ADDR.forEach(function (row) {
+    rows.forEach(function (row) {
       var tr = document.createElement('tr');
       row.forEach(function (cell) {
         var td = document.createElement('td');
@@ -329,6 +335,12 @@
     table.appendChild(thead);
     table.appendChild(tb);
     host.appendChild(table);
+  }
+
+  function renderAddr() {
+    renderTable('addrTable', window.DX_ADDR_HEADERS, window.DX_ADDR);
+    renderTable('ifaceTable', window.DX_IFACE_HEADERS, window.DX_IFACE);
+    renderTable('dnsTable', window.DX_DNS_HEADERS, window.DX_DNS);
   }
 
   /* ---------------- редактор варианта ---------------- */

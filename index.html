@@ -5,16 +5,16 @@
 <meta name="google-site-verification" content="IlKp8x91VHvfE8THrzRb1vNfw7J68Gk_l5yJLmjeAeQ">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Помощь сисадмину — мастер решения демоэкзамена 09.02.06</title>
-<meta name="description" content="Пошаговый мастер решения демоэкзамена 09.02.06 «Сетевое и системное администрирование»: модули 1, 2 и 3, команды для ALT Linux, проверки, скриншоты для отчёта и подстановка своего варианта адресации.">
-<meta name="keywords" content="демоэкзамен 09.02.06, сетевое и системное администрирование, помощь сисадмину, шпаргалка сисадмину, VLAN, OSPF, GRE, DHCP, NAT, Samba AD, RAID, NFS, Zabbix, WireGuard, Alt Linux, экзамен 2026">
+<title>Помощь сисадмину — мастер решения демоэкзамена 09.02.06 (КИМ 2027)</title>
+<meta name="description" content="Пошаговый мастер решения демоэкзамена 09.02.06 «Сетевое и системное администрирование» по КИМ 09.02.06-1-2027, Том 1: задания 1, 2 и 3, команды для ALT Linux, проверки, отчёт и подстановка своего варианта адресации. Узлы ISP, HQ-RTR, BR-RTR, BR-FW, HQ-SRV, BR-SRV, HQ-CLI.">
+<meta name="keywords" content="демоэкзамен 09.02.06, КИМ 2027, сетевое и системное администрирование, помощь сисадмину, VLAN, OSPF, GRE, DHCP, NAT, BR-FW, межсетевой экран, Samba AD, RAID, NFS, chrony, Ansible, Docker, центр сертификации ГОСТ, atop, CUPS, fail2ban, Кибер Бэкап, Alt Linux, Proxmox">
 <meta name="author" content="Помощь сисадмину">
 <meta name="robots" content="index, follow">
 
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://angleovyaro-netizen.github.io/demoexam/">
-<meta property="og:title" content="Помощь сисадмину — мастер решения демоэкзамена 09.02.06">
-<meta property="og:description" content="30 заданий трёх модулей демоэкзамена: пошаговое решение, команды, проверки и свой вариант адресации.">
+<meta property="og:title" content="Помощь сисадмину — мастер решения демоэкзамена 09.02.06, КИМ 2027">
+<meta property="og:description" content="30 пунктов трёх заданий КИМ 09.02.06-1-2027: пошаговое решение, команды, проверки, отчёт и свой вариант адресации.">
 <meta property="og:site_name" content="Помощь сисадмину">
 
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠️</text></svg>">
@@ -25,7 +25,7 @@
 
   <div class="hdr">
     <h1>Помощь сисадмину</h1>
-    <div class="sub">Мастер решения демоэкзамена по специальности 09.02.06 «Сетевое и системное администрирование». Модули 1–3, стенд ALT Linux. Версия с пояснениями: зачем нужна каждая команда.</div>
+    <div class="sub">Мастер решения демоэкзамена по специальности 09.02.06 «Сетевое и системное администрирование» по <b>КИМ 09.02.06-1-2027, Том 1</b> (инвариантная часть: задания 1, 2 и 3). Стенд — Proxmox VE, узлы на ALT Linux. Версия с пояснениями: зачем нужна каждая команда.</div>
     <div class="links">
       <a href="index.html" class="on">С пояснениями</a>
       <a href="short.html">Без пояснений — только команды</a>
@@ -35,9 +35,9 @@
   </div>
 
   <div class="toolbar">
-    <input type="search" id="searchInput" placeholder="Поиск: VLAN, OSPF, GRE, dhcpd, samba-tool, zabbix, iptables, любой фрагмент команды…">
+    <input type="search" id="searchInput" placeholder="Поиск: VLAN, OSPF, GRE, dhcpd, samba-tool, BR-FW, atop, fail2ban, файрвол, любой фрагмент команды…">
     <div class="filters">
-      <div class="fgroup" id="modChips"><b>Модули</b></div>
+      <div class="fgroup" id="modChips"><b>Задания</b></div>
       <div class="fgroup" id="devChips"><b>Узлы</b></div>
       <div class="fgroup">
         <button class="chip" id="btnOpenAll" type="button">Развернуть всё</button>
@@ -49,19 +49,23 @@
 
   <details class="panel" id="variantPanel">
     <summary><b>Мой вариант</b> — адреса, VLAN, интерфейсы, пароли. Подставь свои значения: команды во всех заданиях пересчитаются автоматически и сохранятся в этом браузере.</summary>
-    <p class="desc">По умолчанию проставлен адресный план открытого стенда 2026 года. Если у твоего варианта другие сети — просто перепиши поля. Значения вида <code class="inl">192.168.100.1/27</code> дают и маску, и номер сети, и диапазон автоматически.</p>
+    <p class="desc">По умолчанию проставлен адресный план, удовлетворяющий требованиям КИМа (VLAN 100 ≤ 32 адресов, VLAN 200 ≤ 16, VLAN 999 ≤ 8, FW-NET с минимальной маской /30, BR-NET ≤ 16). Значения вида <code class="inl">192.168.100.1/27</code> дают и маску, и номер сети, и ёмкость автоматически — обратные зоны DNS считаются оттуда же.</p>
     <div class="vgroups" id="varFields"></div>
     <div class="actions">
       <button type="button" id="btnReset">Сбросить к значениям по умолчанию</button>
       <button type="button" id="btnDump">Скопировать все значения</button>
     </div>
-    <div class="blocklabel">Таблица адресации (собрана из этих значений)</div>
+    <div class="blocklabel">Таблица 2 КИМа — IP-адреса и шлюзы (заполняется из этих значений)</div>
     <div id="addrTable"></div>
+    <div class="blocklabel">Детализация по интерфейсам — для себя, чтобы не путаться при настройке</div>
+    <div id="ifaceTable"></div>
+    <div class="blocklabel">Таблица 3 КИМа — записи DNS</div>
+    <div id="dnsTable"></div>
   </details>
 
   <details class="panel" id="scriptPanel">
     <summary><b>Скрипт на одну машину</b> — все команды выбранного узла одним файлом</summary>
-    <p class="desc">Собирает команды всех трёх модулей, относящиеся к выбранному узлу, без повторов, с учётом твоего варианта адресации и выбранного способа настройки сети. Скачиваешь <code class="inl">hq-rtr.sh</code>, копируешь на ВМ и запускаешь от root. Интерактивные места (пароли, vtysh, веб-интерфейс, действия в гипервизоре) вынесены в комментарии — их надо сделать руками.</p>
+    <p class="desc">Собирает команды всех трёх заданий, относящиеся к выбранному узлу, без повторов, с учётом твоего варианта адресации и выбранного способа настройки сети. Скачиваешь <code class="inl">hq-rtr.sh</code>, копируешь на ВМ и запускаешь от root. Интерактивные места (пароли, vtysh-консоль, веб-интерфейсы, действия в Proxmox) вынесены в комментарии — их надо сделать руками.</p>
     <div class="vrow" style="max-width:340px">
       <label for="scriptDevice">Узел</label>
       <select id="scriptDevice"></select>
@@ -71,36 +75,37 @@
       <button type="button" id="btnScriptDl">Скачать .sh</button>
     </div>
     <p class="desc" id="scriptInfo"></p>
-    <p class="desc"><b>Осторожно со скриптом роутеров.</b> В него попадает <code class="inl">iptables -P INPUT DROP</code> и <code class="inl">-P FORWARD DROP</code> из задания 3.2, а также <code class="inl">systemctl restart sshd</code> из 1.5. Перед запуском — снапшот ВМ в Proxmox; модуль 3 на роутерах надёжнее выполнять построчно вручную, а не скриптом целиком.</p>
+    <p class="desc"><b>Осторожно со скриптом роутеров.</b> В него попадает <code class="inl">iptables -P INPUT DROP</code> и <code class="inl">-P FORWARD DROP</code> из задания про межсетевой экран, а также <code class="inl">systemctl restart sshd</code>. Перед запуском — снапшот ВМ в Proxmox; фильтрацию на роутерах и на BR-FW надёжнее выполнять построчно вручную, а не скриптом целиком.</p>
     <div class="code"><pre id="scriptOut"></pre></div>
   </details>
 
   <details class="panel" id="pvePanel" open>
     <summary><b>Стенд на Proxmox VE</b> — что делается не командами внутри ВМ, а в самом гипервизоре</summary>
-    <p class="desc">Задание выполняется на Proxmox: часть пунктов (VLAN, диски для RAID, ISO с образами и дампами) невозможно выполнить изнутри ALT Linux — их настраивают в веб-интерфейсе PVE (обычно <code class="inl">https://адрес-узла:8006</code>). Ниже — что и где нажать, и к какому заданию это относится.</p>
+    <p class="desc">По КИМу в стенде семь виртуальных машин (ISP, HQ-RTR, BR-RTR, <b>BR-FW</b>, HQ-SRV, BR-SRV, HQ-CLI) плюс виртуальный коммутатор <b>HQ-SW</b>. Часть пунктов — VLAN, диски, ISO, сам экран — невозможно выполнить изнутри ALT Linux: их настраивают в веб-интерфейсе PVE (обычно <code class="inl">https://адрес-узла:8006</code>).</p>
     <table class="addr">
-      <thead><tr><th>Действие в Proxmox</th><th>Где нажать</th><th>Задание</th></tr></thead>
+      <thead><tr><th>Действие в Proxmox</th><th>Где нажать</th><th>К какому пункту</th></tr></thead>
       <tbody>
-        <tr><td>Раздать VLAN-теги виртуальным адаптерам</td><td>ВМ → Hardware → Network Adapter → VLAN Tag: у HQ-SRV <code class="inl">100</code>, у HQ-CLI <code class="inl">200</code>. У роутеров тег оставить пустым — они сами разбирают 802.1Q в ОС</td><td>1.4, 1.9</td></tr>
-        <tr><td>Прокинуть транк через bridge</td><td>Node → System → Network → bridge, к которому подключён HQ-RTR: VLAN-трафик должен проходить (адаптер роутера — без тега, в «бутылочном» горле тег режет именно PVE)</td><td>1.4</td></tr>
-        <tr><td>Добавить два диска под RAID0</td><td>ВМ <b>HQ-SRV</b> → Hardware → Add → Hard Disk → 5 GiB, дважды. Шина SCSI/VirtIO. После этого внутри ВМ появятся <code class="inl">sdb</code>/<code class="inl">sdc</code> или <code class="inl">vdb</code>/<code class="inl">vdc</code></td><td>2.2, 2.3</td></tr>
-        <tr><td>Подмонтировать ISO с образами</td><td>Storage → <code class="inl">local</code> → ISO Files → Upload (Additional.iso). Затем ВМ → Hardware → CD/DVD Drive → выбрать ISO и включить галку Enabled. Внутри ВМ это <code class="inl">/dev/sr0</code>, а если CD-устройств два — <code class="inl">/dev/sr1</code></td><td>2.6, 2.7, 3.6, 3.8</td></tr>
-        <tr><td>Понять имена интерфейсов</td><td>ens18 / ens19 / ens20 = порядок адаптеров Network 1 / 2 / 3 у конкретной ВМ. Если не совпало — <code class="inl">ip link</code> и переписать в «Моём варианте»</td><td>все</td></tr>
-        <tr><td>Сделать снапшот перед опасным шагом</td><td>ВМ → Snapshot → Take. Обязательно перед: перезапуском sshd, включением политики DROP на межсетевом экране и провизионированием Samba AD. Откат — Snapshot → Rollback</td><td>1.5, 2.1, 3.2</td></tr>
-        <tr><td>Не отрезать себе доступ</td><td>Держать открытой вкладку ВМ → Console (Serial terminal / root-shell). Если sshd с.conf с опечаткой — это единственный способ починить без потери времени</td><td>1.5</td></tr>
-        <tr><td>Выключить авторазпуск ВМ</td><td>ВМ → Options → Start at boot — снять, чтобы перезагрузка узла не переставила состояние стенда во время проверки</td><td>—</td></tr>
+        <tr><td>Создать ВМ по Таблице 1</td><td>Каждому узлу — свои RAM/CPU/диск: ISP 1/1/5, BR-FW 1/1/5 (или 4/4/15 на Ideco ngfw, Vipnet xFirewall), HQ-RTR и BR-RTR 1/1/10 (или 4/4/15 на EcoRouter), HQ-SRV и BR-SRV 2/1/10, HQ-CLI 2/2/15 с графической оболочкой</td><td>подготовка</td></tr>
+        <tr><td>Раздать VLAN-теги адаптерам в HQ-NET</td><td>ВМ → Hardware → Network Adapter → VLAN Tag: HQ-SRV <code class="inl">100</code>, HQ-CLI <code class="inl">200</code>. Адаптер HQ-RTR — <b>без тега</b>, он несёт транк 100/200/999 на одном порту</td><td>задание 1, п. 4</td></tr>
+        <tr><td>Сделать HQ-SW</td><td>Роль коммутатора выполняет linux bridge с включённым <b>VLAN aware</b>: Node → System → Network → Bridge (vmbr) → VLAN aware. Если по инструкции площадки это отдельная ВМ коммутатора — порты настраивают в её интерфейсе: access 100, access 200, trunk 100/200/999</td><td>задание 1, п. 4</td></tr>
+        <tr><td>Поставить BR-FW между BR-RTR и BR-SRV</td><td>У BR-RTR второй адаптер → сеть FW-NET, у BR-FW два адаптера: uplink в FW-NET и lan в BR-NET, у BR-SRV адаптер в BR-NET. Тегирование здесь не нужно — это разные bridge/LAN</td><td>задание 1, п. 1, 7</td></tr>
+        <tr><td>Добавить два диска по 1 ГБ</td><td>ВМ <b>HQ-SRV</b> → Hardware → Add → Hard Disk → 5… 1 GiB, дважды (по КИМу — именно 1 ГБ). Внутри ВМ появятся <code class="inl">sdb</code>/<code class="inl">sdc</code> или <code class="inl">vdb</code>/<code class="inl">vdc</code></td><td>задание 2, п. 2</td></tr>
+        <tr><td>Подмонтировать Additional.iso</td><td>Storage → <code class="inl">local</code> → ISO Files → Upload; затем ВМ → Hardware → CD/DVD Drive → выбрать ISO, включить Enabled. Внутри ВМ это <code class="inl">/dev/sr0</code>, а если CD-устройств два — <code class="inl">/dev/sr1</code></td><td>задание 2, п. 6, 7; задание 3, п. 1, 7, 9</td></tr>
+        <tr><td>Понять имена интерфейсов</td><td>ens18 / ens19 / ens20 = порядок адаптеров Network 1 / 2 / 3 у конкретной ВМ. Не совпало — <code class="inl">ip link</code> и переписать в «Моём варианте»</td><td>все</td></tr>
+        <tr><td>Снапшот перед опасным шагом</td><td>ВМ → Snapshot → Take. Обязательно перед <code class="inl">restart sshd</code> (порт 2027), перед политикой DROP на BR-FW и роутерах, перед любыми действиями с уже готовым контроллером домена</td><td>задание 1, п. 5; задание 2, п. 1</td></tr>
+        <tr><td>Не отрезать себе доступ</td><td>Держать открытой ВМ → Console (Serial terminal / root-shell): если sshd с битым конфигом не поднимется, это единственный способ починить без потери времени</td><td>задание 1, п. 5</td></tr>
+        <tr><td>Снять авторазпуск ВМ</td><td>ВМ → Options → Start at boot — выключить, чтобы перезагрузка узла не переставила состояние стенда во время проверки</td><td>—</td></tr>
       </tbody>
     </table>
-    <p class="desc">Порядок на экзамене: сначала читаешь весь модуль и выписываешь параметры, затем <b>одним заходом</b> делаешь все действия в Proxmox (теги, диски, ISO), и только потом идёшь по ВМ с команды. Иначе посреди RAID0 придётся возвращаться к гипервизору и терять время на переключение окон.</p>
+    <p class="desc">Порядок на экзамене: сначала читаешь всё задание целиком и выписываешь параметры в Таблицу 2, затем <b>одним заходом</b> делаешь все действия в Proxmox (ВМ, теги, диски, ISO), и только потом идёшь по узлам с команды. Иначе посреди RAID0 или NFS придётся возвращаться к гипервизору и терять время на переключение окон.</p>
   </details>
 
   <div id="content"></div>
 
   <footer>
-    Источник структуры заданий и разборов: открытый репозиторий подготовки к ДЭ
-    <a href="https://github.com/ItsLiventsev/NetSys_Demo_2026" target="_blank" rel="noopener">NetSys_Demo_2026</a>
-    и КОД 09.02.06-1-2026 (Том 1). Нумерация, баллы и адресация могут отличаться на твоей площадке — сверяй с заданием, которое выдаёт эксперт.
-    Пароли в примерах (<code class="inl">P@ssw0rd</code>) — из условия, не используй их для реальных систем.
+    Источник: <b>КИМ 09.02.06-1-2027, Том 1 (инвариантная часть)</b> — формулировки заданий 1, 2 и 3, Таблица 1 (параметры ВМ), Таблица 2 (адресация), Таблица 3 (записи DNS), топология на рисунках 1–3. Баллы: инвариантная часть — 75 из 75 для ГИА ДЭ БУ; для ГИА ДЭ ПУ ещё 25 баллов формирует образовательная организация самостоятельно (вариативная часть), её в этом сайте нет.
+    По КИМу маршрутизаторы могут работать на EcoRouter — здесь ведётся только вариант «серверная ОС на базе Linux», как на площадке. Требуемые приложения: Прил_1…Прил_6 к КИМ, Additional.iso с директориями docker, web, playbook и файлами import.sh, users.csv, compose.yaml, dump.sql.
+    Пароли в примерах (<code class="inl">P@ssw0rd</code>) — из условия задания, не используй их для реальных систем.
   </footer>
 
 </div>
