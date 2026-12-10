@@ -23,6 +23,11 @@
   VARS.forEach(function (v) { if (vars[v.k] === undefined) vars[v.k] = v.def; });
 
   var netMethod = localStorage.getItem(LS_NET) || 'alt';
+  var fwOn = localStorage.getItem('demoexam.brfw') !== 'off';
+  var FWRE = /BR-FW/;
+  var scriptWired = false;
+
+  function isFw(text) { return !fwOn && text && FWRE.test(String(text)); }
 
   function saveVars() {
     try { localStorage.setItem(LS_V, JSON.stringify(vars)); } catch (e) {}
@@ -58,6 +63,7 @@
   }
 
   function resolve(expr) {
+    if (expr === 'BR_SRV_GW') return fwOn ? parts('BR_FW_LAN').ip : parts('BR_RTR_FW').ip;
     var key = expr, part = null, dot = expr.indexOf('.');
     if (dot !== -1) { key = expr.slice(0, dot); part = expr.slice(dot + 1); }
     var p = parts(key);
@@ -179,7 +185,7 @@
     nm.textContent = task.title;
     var meta = document.createElement('span');
     meta.className = 'tmeta';
-    (task.devices || []).forEach(function (d) { meta.appendChild(devBadge(d)); });
+    (task.devices || []).filter(function (d) { return fwOn || !FWRE.test(d); }).forEach(function (d) { meta.appendChild(devBadge(d)); });
     if (MODE === 'full' && task.time) {
       var tm = document.createElement('span');
       tm.textContent = task.time;
@@ -204,6 +210,7 @@
     }
 
     (task.steps || []).forEach(function (step) {
+      if (isFw(step.dev)) return;
       var d = document.createElement('div');
       d.className = 'step';
       var h = document.createElement('div');
@@ -236,6 +243,7 @@
       var ul = document.createElement('ul');
       ul.className = 'checklist';
       task.check.forEach(function (c) {
+        if (isFw(c.dev)) return;
         var li = document.createElement('li');
         if (c.dev) li.appendChild(devBadge(c.dev));
         var code = document.createElement('code');
@@ -323,6 +331,7 @@
     thead.appendChild(htr);
     var tb = document.createElement('tbody');
     rows.forEach(function (row) {
+      if (!fwOn && FWRE.test(row.join(' '))) return;
       var tr = document.createElement('tr');
       row.forEach(function (cell) {
         var td = document.createElement('td');
@@ -517,6 +526,8 @@
   function makeChips(hostId, items, store) {
     var host = document.getElementById(hostId);
     if (!host) return;
+    var stale = host.querySelectorAll('.chip');
+    for (var s = 0; s < stale.length; s++) stale[s].parentNode.removeChild(stale[s]);
     items.forEach(function (it) {
       var b = document.createElement('button');
       b.className = 'chip';
@@ -653,6 +664,7 @@
         var head = [];
         (task.steps || []).forEach(function (step) {
           if (!appliesTo(step, task, device)) return;
+          if (isFw(step.dev)) return;
           var c = step.cmd;
           var raws = [];
           if (typeof c === 'string') raws.push(c);
@@ -683,7 +695,7 @@
     if (!sel) return;
     var devs = {};
     TASKS.forEach(function (t) { (t.devices || []).forEach(function (d) { devs[d] = 1; }); });
-    var list = Object.keys(devs).sort();
+    var list = Object.keys(devs).sort().filter(function (d) { return fwOn || !FWRE.test(d); });
     sel.innerHTML = '';
     list.forEach(function (d) {
       var o = document.createElement('option');
@@ -703,43 +715,70 @@
     }
     sel.addEventListener('change', refresh);
     window.DX_REFRESH_SCRIPT = refresh;
-    var cp = document.getElementById('btnScriptCopy');
-    if (cp) cp.addEventListener('click', function () { copyText(box.textContent, cp); });
-    var dl = document.getElementById('btnScriptDl');
-    if (dl) dl.addEventListener('click', function () {
-      var blob = new Blob([box.textContent], { type: 'text/x-shellscript;charset=utf-8' });
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = sel.value.toLowerCase() + '.sh';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-    });
+    if (!scriptWired) {
+      scriptWired = true;
+      var cp = document.getElementById('btnScriptCopy');
+      if (cp) cp.addEventListener('click', function () { copyText(box.textContent, cp); });
+      var dl = document.getElementById('btnScriptDl');
+      if (dl) dl.addEventListener('click', function () {
+        var blob = new Blob([box.textContent], { type: 'text/x-shellscript;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = sel.value.toLowerCase() + '.sh';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      });
+    }
     refresh();
   }
 
   /* ---------------- запуск ---------------- */
 
-  function boot() {
-    renderContent();
-
+  function buildChips() {
     var mods = {};
     TASKS.forEach(function (t) { mods[t.module] = 1; });
     makeChips('modChips', Object.keys(mods).map(function (m) {
       var info = (window.DX_MODULES || {})[m] || {};
-      return { value: m, label: info.short || ('Модуль ' + m) };
+      return { value: m, label: info.short || ('Задание ' + m) };
     }), activeMods);
 
     var allDevs = {};
-    TASKS.forEach(function (t) { (t.devices || []).forEach(function (d) { allDevs[d] = 1; }); });
+    TASKS.forEach(function (t) { (t.devices || []).forEach(function (d) { if (fwOn || !FWRE.test(d)) allDevs[d] = 1; }); });
     makeChips('devChips', Object.keys(allDevs).sort().map(function (d) {
       return { value: d, label: d };
     }), activeDevs);
+    Object.keys(activeDevs).forEach(function (k) {
+      if (!activeDevs[k] || !fwOn) delete activeDevs[k];
+    });
+  }
+
+  function rebuild() {
+    buildChips();
+    renderContent();
+    renderAddr();
+    renderScriptPanel();
+    applyFilter();
+    updateFwHint();
+  }
+
+  function updateFwHint() {
+    var el = document.getElementById('fwHint');
+    if (!el) return;
+    el.textContent = fwOn
+      ? 'BR-FW показан: узел между BR-RTR и BR-SRV (FW-NET с маской /30, BR-NET /28), участник OSPF со стороны BR-RTR.'
+      : 'BR-FW скрыт: его шаги, проверки и строки таблиц убраны, BR-SRV получает шлюзом адрес интерфейса BR-RTR. Тогда этот интерфейс должен вести BR-NET целиком — поменяй в «Моём варианте» поле «BR-RTR, интерфейс к BR-FW» на сеть /28, иначе 14 адресов в /30 не влезут.';
+  }
+
+  function boot() {
+    renderContent();
+    buildChips();
 
     renderVarPanel();
     renderAddr();
     renderScriptPanel();
+    updateFwHint();
 
     var search = document.getElementById('searchInput');
     if (search) search.addEventListener('input', applyFilter);
@@ -752,10 +791,24 @@
           netMethod = btn.getAttribute('data-net');
           localStorage.setItem(LS_NET, netMethod);
           for (var k = 0; k < netBtns.length; k++) netBtns[k].classList.toggle('on', netBtns[k] === btn);
-          renderContent();
-          applyFilter();
+          rebuild();
         });
       })(netBtns[i]);
+    }
+
+    var fwBtns = document.querySelectorAll('[data-fw]');
+    for (var f = 0; f < fwBtns.length; f++) {
+      (function (btn) {
+        btn.classList.toggle('on', (btn.getAttribute('data-fw') === 'on') === fwOn);
+        btn.addEventListener('click', function () {
+          fwOn = btn.getAttribute('data-fw') === 'on';
+          localStorage.setItem('demoexam.brfw', fwOn ? 'on' : 'off');
+          for (var k = 0; k < fwBtns.length; k++) {
+            fwBtns[k].classList.toggle('on', (fwBtns[k].getAttribute('data-fw') === 'on') === fwOn);
+          }
+          rebuild();
+        });
+      })(fwBtns[f]);
     }
 
     var reset = document.getElementById('btnReset');

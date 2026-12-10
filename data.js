@@ -85,7 +85,7 @@ window.DX_ADDR = [
   ['BR-RTR', '{{BR_RTR_WAN.ip}}', '{{ISP_BR.ip}}'],
   ['HQ-SRV', '{{HQ_SRV.ip}}', '{{HQ_RTR_V100.ip}}'],
   ['HQ-CLI', '{{HQ_CLI.ip}}', '{{HQ_RTR_V200.ip}}'],
-  ['BR-SRV', '{{BR_SRV.ip}}', '{{BR_FW_LAN.ip}}'],
+  ['BR-SRV', '{{BR_SRV.ip}}', '{{BR_SRV_GW}}'],
   ['BR-FW', '{{BR_FW_UP.ip}}', '{{BR_RTR_WAN.ip}}']
 ];
 window.DX_ADDR_HEADERS = ['Имя устройства', 'IP-адрес', 'Шлюз по умолчанию'];
@@ -193,7 +193,7 @@ systemctl restart network
 ip -c -br a`,
           nm: 'nmcli con mod "{{IF_BRFW_LAN}}" ipv4.addresses {{BR_FW_LAN}} ipv4.method manual\nnmcli con up "{{IF_BRFW_LAN}}"'
         },
-        note: 'BR-SRV смотрит шлюзом на BR-FW ({{BR_FW_LAN.ip}}), а не на BR-RTR: между ними экран, и иначе трафик из BR-NET в HQ-NET пойдёт в обход фильтрующего узла.'
+        note: 'Шлюз BR-SRV = {{BR_SRV_GW}}: при включённом BR-FW это интерфейс экрана, при выключенном — интерфейс BR-RTR. Переключается кнопками BR-FW в шапке.'
       },
       {
         dev: 'HQ-SRV', text: 'Адрес в VLAN 100, шлюз на HQ-RTR',
@@ -214,9 +214,9 @@ systemctl restart network`,
 mkdir -p /etc/net/ifaces/{{IF_BRSRV}}
 echo "TYPE=eth" > /etc/net/ifaces/{{IF_BRSRV}}/options
 echo "{{BR_SRV}}" > /etc/net/ifaces/{{IF_BRSRV}}/ipv4address
-echo "default via {{BR_FW_LAN.ip}}" > /etc/net/ifaces/{{IF_BRSRV}}/ipv4route
+echo "default via {{BR_SRV_GW}}" > /etc/net/ifaces/{{IF_BRSRV}}/ipv4route
 systemctl restart network`,
-          nm: 'nmcli con mod "{{IF_BRSRV}}" ipv4.addresses {{BR_SRV}} ipv4.gateway {{BR_FW_LAN.ip}} ipv4.method manual\nnmcli con up "{{IF_BRSRV}}"'
+          nm: 'nmcli con mod "{{IF_BRSRV}}" ipv4.addresses {{BR_SRV}} ipv4.gateway {{BR_SRV_GW}} ipv4.method manual\nnmcli con up "{{IF_BRSRV}}"'
         }
       },
       {
@@ -624,129 +624,161 @@ systemctl status dhcpd --no-pager`,
     why: 'Сквозной прогон с двух концов: клиент HQ получает адрес, ходит в свой и чужой офис, в Интернет и разбирает имена; из BR-NET путь идёт через экран.',
     steps: [
       { dev: 'HQ-CLI', text: 'Проверки с клиента HQ', cmd: 'ip -c -br a\nping -c2 {{HQ_RTR_V100.ip}}\nping -c2 {{HQ_SRV.ip}}\nping -c2 {{BR_SRV.ip}}\nping -c2 {{BR_FW_UP.ip}}\nping -c2 8.8.8.8\nnslookup hq-srv.{{DOMAIN}}\nnslookup br-fw.{{DOMAIN}}\nssh -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}' },
-      { dev: 'BR-SRV', text: 'Проверки из-за экрана', cmd: 'ip -c -br a\nping -c2 {{BR_FW_LAN.ip}}\nping -c2 {{HQ_SRV.ip}}\nping -c2 8.8.8.8' }
+      { dev: 'BR-SRV', text: 'Проверки из-за экрана', cmd: 'ip -c -br a\nping -c2 {{BR_SRV_GW}}\nping -c2 {{HQ_SRV.ip}}\nping -c2 8.8.8.8' }
     ],
     report: [{ req: 'финал задания 1', cmd: 'ping -c4 {{BR_SRV.ip}}\nnslookup br-fw.{{DOMAIN}}' }]
   }
 );
 
 /* ==================== ЗАДАНИЕ 2 ==================== */
+/* Команды сверены с методичкой КОД 09.02.06-1-2026 (sysahelper): имена пакетов
+   и служб ALT Linux — task-samba-dc, mdadm, nfs-server/nfs-utils/nfs-clients,
+   docker-engine + docker-compose-v2, lamp-server, служба httpd2, клиент mariadb. */
+
+window.DX_TASKS = window.DX_TASKS.filter(function (t) { return t.module !== 2; });
 
 window.DX_TASKS.push(
   {
     module: 2, num: 0, title: 'Что на стенде задания 2 уже преднастроено', devices: ALL7, time: '10 мин',
-    why: 'Задание 2 выполняется на ОТДЕЛЬНОМ преднастроенном стенде, и это меняет подход: контроллер домена Samba DC уже установлен и работает на BR-SRV, учётные записи, SSH-порты, адресация, NAT, ip-туннель, OSPF, DHCP и DNS уже настроены. Провизионировать домен заново нельзя — надо настроить то, что стоит. Сначала пролистай готовое, иначе будешь чинить то, что эксперт уже подготовил.',
+    why: 'Задание 2 выполняется на ОТДЕЛЬНОМ стенде. По КИМ 2027 там уже настроены: адреса и шлюзы, NAT, ip-туннель, динамическая маршрутизация, учётные записи sshuser/net_admin, порты SSH, DHCP, DNS, развёрнутый и работающий контроллер домена Samba DC на BR-SRV, а у HQ-SRV — два дополнительных накопителя по 1 ГБ. Проверяют это до начала работ: если DC уже живой, разворачивать домен заново нельзя.',
     steps: [
-      { dev: 'BR-SRV', text: 'Проверить, что DC установлен и жив', cmd: 'samba-tool domain info 127.0.0.1\nsystemctl status samba --no-pager | head -6\nsamba-tool user list' },
-      { dev: 'HQ-SRV', text: 'Проверить два дополнительных диска по 1 ГБ', cmd: 'lsblk' },
-      { dev: 'любой узел', text: 'Проверить сеть, туннель и маршрутизацию', cmd: 'ip -c -br a\nip route\nping -c2 {{BR_SRV.ip}}' },
-      { dev: 'HQ-CLI', text: 'Проверить DHCP и DNS', cmd: 'ip -c -br a\ncat /etc/resolv.conf\nhost hq-srv.{{DOMAIN}}' },
-      { dev: 'HQ-SRV', text: 'Проверить, что учётки и SSH уже есть', cmd: 'id sshuser\nss -tlnp | grep {{SSH_PORT}}' }
+      { dev: 'BR-SRV', text: 'Живой ли домен', cmd: 'samba-tool domain info 127.0.0.1\nsystemctl status samba --no-pager | head -6\nsamba-tool user list' },
+      { dev: 'HQ-SRV', text: 'Два доп. диска по 1 ГБ', cmd: 'lsblk\nfdisk -l 2>/dev/null | grep -E "^Disk /dev"' },
+      { dev: 'любой узел', text: 'Сеть, туннель, маршрутизация', cmd: 'ip -c -br a\nip route\nping -c2 {{BR_SRV.ip}}' },
+      { dev: 'HQ-CLI', text: 'DHCP и DNS', cmd: 'ip -c -br a\ncat /etc/resolv.conf\nhost hq-srv.{{DOMAIN}}' },
+      { dev: 'HQ-SRV', text: 'Учётки и SSH', cmd: 'id sshuser\nss -tlnp | grep {{SSH_PORT}}' }
     ],
-    pitfall: 'Главная потеря времени на этом задании — попытка «пересоздать» домен: samba-tool domain provision поверх готового DC ломает стенд, а восстановления на площадке нет. Если DC отвечает — только настройка политик, пользователей и групп.'
+    pitfall: 'Потеря времени и состояния — попытка «пересоздать» домен: samba-tool domain provision поверх работающего DC стирает базы (/var/lib/samba), а восстановления на площадке нет. Сначала samba-tool domain info: отвечает — только настраиваешь, молчит — разворачиваешь по варианту Б в пункте 2.1.'
   },
   {
-    module: 2, num: 1, title: 'Настройка готового Samba DC: пользователи, политика, ввод HQ-CLI в домен', devices: ['BR-SRV', 'HQ-CLI'], time: '22 мин',
-    why: 'По КИМу настраивают УЖЕ созданный домен (REALM {{REALM}}, NetBIOS {{NETBIOS}}): 5 пользователей hquser№ с паролем, политика (минимум 8 символов, блокировка после 5 неудачных попыток), группа hq, право аутентификации на HQ-CLI и sudo только на cat, grep, id. Отдельно проверяется, что другие команды с повышенными привилегиями недоступны.',
+    module: 2, num: 1, title: 'Контроллер домена Samba DC: пользователи, политика, ввод HQ-CLI в домен', devices: ['BR-SRV', 'HQ-CLI'], time: '25 мин',
+    why: 'Домен au-team.irpo на BR-SRV. Нужны: 5 пользователей hquser№, группа hq, право аутентификации на HQ-CLI и sudo ровно на cat, grep, id. По КИМ 2027 DC уже развёрнут — тогда работаешь вариантом А. На чистой ОС (как в методичке 2026) — вариант Б: пакет task-samba-dc, остановка конфликтующих служб, очистка баз и интерактивное провизионирование.',
     steps: [
       {
-        dev: 'BR-SRV', text: 'Политика паролей домена',
-        cmd: `samba-tool domain passwordsettings show
-samba-tool domain passwordsettings set --min-pwd-length=8
-samba-tool domain passwordsettings set --account-lockout-duration=30
-samba-tool domain passwordsettings set --bad-password-interval=30
-samba-tool domain passwordsettings set --lockout-threshold=5
-samba-tool domain passwordsettings show | grep -iE "Minimum|Lockout|threshold"`,
-        note: 'Имя параметра блокировки в разных версиях samba-tool — lockout-threshold (старые) или max-bad-pw-count (новые). Сначала samba-tool domain passwordsettings set --help и пиши тот, который есть в пакете площадки.'
+        dev: 'BR-SRV', text: 'Вариант Б, если DC нет: снять конфликты и очистить базы',
+        cmd: `apt-get update && apt-get install -y task-samba-dc
+for service in smb nmb krb5kdc slapd bind; do
+  systemctl disable $service 2>/dev/null; systemctl stop $service 2>/dev/null
+done
+rm -f /etc/samba/smb.conf
+rm -rf /var/lib/samba
+rm -rf /var/cache/samba
+mkdir -p /var/lib/samba/sysvol`
       },
       {
-        dev: 'BR-SRV', text: 'Пять пользователей hquser№',
+        dev: 'BR-SRV', text: 'Вариант Б: интерактивное развёртывание домена',
+        cmd: `samba-tool domain provision
+# на вопросы жми Enter, кроме пароля администратора:
+# Administrator password: {{PASS}}
+# пароль должен быть не короче 7 символов и содержать минимум 3 группы символов`,
+        note: 'Samba поднимает собственный DNS — в поле «DNS forwarder IP address» укажи {{EXT_DNS}}, чтобы DC разрешал внешние имена. При правильной базовой настройке (FQDN, время, resolv.conf) остальные параметры подставляются сами.'
+      },
+      {
+        dev: 'BR-SRV', text: 'Вариант Б: krb5, автозапуск и DNS на себя',
+        cmd: `cp /var/lib/samba/private/krb5.conf /etc/krb5.conf
+sed -i 's/^nameserver.*/nameserver 127.0.0.1/' /etc/resolv.conf
+systemctl enable --now samba
+kinit administrator@{{REALM}}
+klist`
+      },
+      {
+        dev: 'BR-SRV', text: 'Политика паролей: длина 8, блокировка после 5 неудач',
+        cmd: `samba-tool domain passwordsettings show
+samba-tool domain passwordsettings set --min-pwd-length=8
+samba-tool domain passwordsettings set --lockout-threshold=5
+samba-tool domain passwordsettings set --account-lockout-duration=30
+samba-tool domain passwordsettings show | grep -iE "minimum|lockout|bad"`,
+        note: 'Имя параметра блокировки зависит от версии пакета: в новых --lockout-threshold, в старых --max-bad-pw-count. Посмотри `samba-tool domain passwordsettings set --help` и примени то, что есть, иначе команда упадёт с неизвестным параметром.'
+      },
+      {
+        dev: 'BR-SRV', text: 'Пользователи hquser1..5 и группа hq',
         cmd: `for i in 1 2 3 4 5; do
   samba-tool user create hquser$i {{PASS}} --given-name="HQ User $i" --surname="User$i"
 done
-samba-tool user list | grep hquser`
-      },
-      {
-        dev: 'BR-SRV', text: 'Группа hq и её состав',
-        cmd: `samba-tool group add hq
+samba-tool group add hq
 for i in 1 2 3 4 5; do samba-tool group addmembers hq hquser$i; done
 samba-tool group listmembers hq`
       },
       {
-        dev: 'BR-SRV', text: 'Право входа на HQ-CLI для группы hq',
-        cmd: `net groupmap list | grep -i hq
-samba-tool localapi samr domainqueryinfo 2>/dev/null | head -5
-# разрешить вход группе "домен"ные пользователи + hq на конкретной машине:
-net rpc rights grant -U Administrator "{{NETBIOS}}\\\\hq" SeRemoteInteractiveLogonRight SeInteractiveLogonRight
-net rpc rights list accounts -U Administrator | grep -A3 "hq"`
+        dev: 'HQ-CLI', text: 'DNS на контроллер и проверка SRV-записей',
+        cmd: {
+          alt: `sed -i 's/^nameserver.*/nameserver {{BR_SRV.ip}}/' /etc/resolv.conf
+host -t SRV _ldap._tcp.{{DOMAIN}} {{BR_SRV.ip}}`,
+          nm: `nmcli con mod "{{IF_HQCLI}}" ipv4.dns "{{BR_SRV.ip}}"
+nmcli con up "{{IF_HQCLI}}"
+host -t SRV _ldap._tcp.{{DOMAIN}} {{BR_SRV.ip}}`
+        }
       },
       {
-        dev: 'HQ-CLI', text: 'DNS на контроллер домена и ввод в домен',
-        cmd: `apt-get install -y sssd sssd-ad adcli realmd samba-common-tools
-nmcli con mod "{{IF_HQCLI}}" ipv4.dns "{{BR_SRV.ip}}"
-nmcli con up "{{IF_HQCLI}}"
-host {{DOMAIN}} {{BR_SRV.ip}}
+        dev: 'HQ-CLI', text: 'Ввод в домен',
+        cmd: `apt-get install -y sssd sssd-ad adcli realmd samba-common-tools bind-utils
 realm join --user=Administrator {{DOMAIN}}
-systemctl enable --now sssd`,
-        note: 'Если HQ-CLI уже в домене со стенда — не отсоединяй: проверь `realm list` и `id hquser1`. Вводить заново нужно только если машина не доменная.'
+systemctl enable --now sssd
+id hquser1`
       },
       {
         dev: 'HQ-CLI', text: 'sudo только на cat, grep, id',
-        cmd: 'visudo',
-        file: {
-          path: '/etc/sudoers.d/hq (строка)',
-          body: '%hq ALL=(ALL) NOPASSWD:/usr/bin/cat,/usr/bin/grep,/usr/bin/id'
-        }
+        cmd: 'visudo -f /etc/sudoers.d/hq',
+        file: { path: '/etc/sudoers.d/hq', body: '%hq ALL=(ALL) NOPASSWD:/usr/bin/cat,/usr/bin/grep,/usr/bin/id' }
+      },
+      {
+        dev: 'HQ-CLI', text: 'Разрешить вход доменной группе (если su не проходит)',
+        cmd: `getent passwd hquser1
+net rpc rights grant -U Administrator "{{NETBIOS}}\\\\hq" SeInteractiveLogonRight -I {{BR_SRV.ip}}
+authselect select sssd with-mkhomedir --force || true`,
+        note: 'Права на интерактивный вход в Samba AD по умолчанию есть у Domain Users — если вход не идёт, причина обычно в sssd (не запущен, кэш, home-каталог) или в том, что DNS клиента всё ещё смотрит на HQ-SRV.'
       }
     ],
     check: [
+      { dev: 'BR-SRV', cmd: 'samba-tool domain info 127.0.0.1', expect: 'Domain: {{DOMAIN}}' },
       { dev: 'BR-SRV', cmd: 'samba-tool group listmembers hq', expect: 'hquser1..hquser5' },
-      { dev: 'HQ-CLI', cmd: 'id hquser1', expect: 'uid, gid, доменная группа hq' },
+      { dev: 'HQ-CLI', cmd: 'id hquser1', expect: 'uid и группы, включая hq' },
       { dev: 'HQ-CLI', cmd: 'su - hquser1 -c "sudo -n id"', expect: 'id выполнилась без пароля' },
-      { dev: 'HQ-CLI', cmd: 'su - hquser1 -c "sudo -n useradd test"', expect: 'ОТКАЗ — другая команда недоступна' }
+      { dev: 'HQ-CLI', cmd: 'su - hquser1 -c "sudo -n useradd zz"', expect: 'ОТКАЗ — другой команды нет в списке' }
     ],
     report: [
       { req: 'пункт 2.1', cmd: 'samba-tool domain passwordsettings show\nsamba-tool group listmembers hq' },
-      { req: 'вход на клиент', cmd: 'id hquser1\nsudo -l -U hquser1' }
+      { req: 'вход с клиента', cmd: 'id hquser1\nsudo -l -U hquser1' }
     ],
-    pitfall: 'Право аутентифицироваться не дают — пользователи в домене есть, а su/realm login падает. И sudo-строку пишут без ограничения путей (`%hq ALL=(ALL) NOPASSWD: ALL`) — по КИМу это нарушение, снимают балл.'
+    pitfall: 'Пользователей создают без --given-name/--surname, а в Таблице 3 и отчёте их ждут с атрибутами. Расхождение времени → Kerberos падает с KRB5RB. И sudo-строка «%hq ALL=(ALL) NOPASSWD: ALL» — прямое нарушение условия задания.'
   },
   {
     module: 2, num: 2, title: 'Файловое хранилище: RAID0 на md0 из двух дисков по 1 ГБ', devices: ['HQ-SRV'], time: '10 мин',
-    why: 'Два подключённых к HQ-SRV дополнительных накопителя по 1 ГБ собирают в массив уровня 0 с именем устройства md0; конфигурация массива — в /etc/mdadm.conf, ФС ext4, автомонтирование в /raid. RAID0 даёт суммарный объём и скорость, но не даёт отказоустойчивости — это осознанный выбор задания.',
+    why: 'Два неподключённых и неразмеченных диска по 1 ГБ собираются утилитой mdadm в массив уровня 0 с именем устройства md0; конфигурация массива — в /etc/mdadm.conf, файловая система ext4, автомонтирование в /raid. Уровень 0 — это объём и скорость без отказоустойчивости: выйдет один диск, данные теряются.',
     steps: [
-      { dev: 'HQ-SRV', text: 'Найти диски', cmd: 'lsblk\nls -l /dev/disk/by-id | tail -5' },
+      { dev: 'HQ-SRV', text: 'Посмотреть диски: должны быть 1 ГБ, не смонтированы, не размечены', cmd: 'lsblk\nblkid' },
       {
-        dev: 'HQ-SRV', text: 'Собрать массив md0',
+        dev: 'HQ-SRV', text: 'Собрать массив',
         cmd: `apt-get install -y mdadm
-mdadm --create /dev/md0 --level=0 --raid-devices=2 /dev/sdb /dev/sdc
-mdadm --detail --scan | tee -a /etc/mdadm.conf`
+mdadm --create --verbose /dev/md0 -l 0 -n 2 /dev/sdb /dev/sdc
+mdadm --detail --scan --verbose | tee -a /etc/mdadm.conf`,
+        note: '-l 0 — уровень, -n 2 — число дисков. Имена /dev/sdb /dev/sdc берутся из lsblk: на virtio-дисках это будут /dev/vdb и /dev/vdc — подставь свои.'
       },
       {
-        dev: 'HQ-SRV', text: 'ФС ext4 и автомонтирование в /raid',
+        dev: 'HQ-SRV', text: 'Файловая система и автомонтирование',
         cmd: `mkfs.ext4 /dev/md0
-mkdir -p /raid
-echo "/dev/md0 /raid ext4 defaults 0 0" >> /etc/fstab
-mount -a`
-      }
+mkdir /raid
+vim /etc/fstab`,
+        file: { path: '/etc/fstab (строка в конец)', body: '/dev/md0 /raid ext4 defaults 0 0' }
+      },
+      { dev: 'HQ-SRV', text: 'Применить монтирование', cmd: 'mount -av\ndf -h /raid' }
     ],
     check: [
       { dev: 'HQ-SRV', cmd: 'cat /proc/mdstat', expect: 'md0 : active raid0 sdb[0] sdc[1]' },
-      { dev: 'HQ-SRV', cmd: 'df -h /raid', expect: 'смонтировано, объём ≈ 2 ГБ' },
-      { dev: 'HQ-SRV', cmd: 'mdadm --detail /dev/md0 | head -12', expect: 'Raid Level: raid0, Devices: 2' }
+      { dev: 'HQ-SRV', cmd: 'lsblk; blkid | grep md0', expect: 'у md0 тип ext4' },
+      { dev: 'HQ-SRV', cmd: 'df -h /raid', expect: 'смонтировано, объём ≈ 2 ГБ' }
     ],
     report: [{ req: 'пункт 2.2', cmd: 'cat /proc/mdstat\ncat /etc/mdadm.conf\ndf -h /raid' }],
-    pitfall: 'Форматируют /dev/sdb вместо /dev/md0. Не дописывают /etc/mdadm.conf или fstab — после перезагрузки /raid пустой, и NFS из пункта 3 падает вместе с ним. Имена дисков на площадке могут быть vdb/vdc — подставь свои.'
+    pitfall: 'Форматируют /dev/sdb вместо /dev/md0. Устройства в mdadm.conf записывают без --verbose и теряют ARRAY_LINE — после reboot массив собирается как md127 и /raid не монтируется. Формулировка задания 2027 говорит «создайте раздел, отформатируйте раздел» — если эксперт настаивает, поверх md0 делают раздел (fdisk/nvd) и форматируют /dev/md0p1.'
   },
   {
-    module: 2, num: 3, title: 'NFS на HQ-SRV и автомонтирование на HQ-CLI', devices: ['HQ-SRV', 'HQ-CLI'], time: '12 мин',
-    why: 'Общая папка /raid/nfs на массиве, доступ на чтение и запись ИСКЛЮЧИТЕЛЬНО для сети в сторону HQ-CLI ({{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}). На клиенте — автомонтирование в /mnt/nfs, то есть через autofs, а не строкой в fstab.',
+    module: 2, num: 3, title: 'NFS на HQ-SRV и монтирование на HQ-CLI', devices: ['HQ-SRV', 'HQ-CLI'], time: '14 мин',
+    why: 'Общий ресурс /raid/nfs с rw ИСКЛЮЧИТЕЛЬНО для сети в сторону HQ-CLI. На клиенте требуется автомонтирование в /mnt/nfs: формально это autofs, но методичка показывает и простой путь через fstab с _netdev — ниже оба, выбери тот, что примет эксперт на твоей площадке.',
     steps: [
       {
-        dev: 'HQ-SRV', text: 'Экспорт только для CLI-NET',
-        cmd: `apt-get install -y nfs-utils
-mkdir -p /raid/nfs
-chown nobody:nogroup /raid/nfs
+        dev: 'HQ-SRV', text: 'Пакеты и ресурс',
+        cmd: `apt-get install -y nfs-server nfs-utils
+mkdir /raid/nfs
 chmod 777 /raid/nfs
 vim /etc/exports`,
         file: {
@@ -754,256 +786,299 @@ vim /etc/exports`,
           body: '/raid/nfs  {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}(rw,sync,no_subtree_check,no_root_squash)'
         }
       },
+      { dev: 'HQ-SRV', text: 'Запуск сервера', cmd: 'exportfs -arv\nsystemctl enable --now nfs-server\nshowmount -e localhost' },
+      { dev: 'HQ-CLI', text: 'Пакеты на клиенте', cmd: 'apt-get install -y nfs-utils nfs-clients\nmkdir /mnt/nfs\nchmod -R 777 /mnt/nfs' },
       {
-        dev: 'HQ-SRV', text: 'Применить и запустить',
-        cmd: `exportfs -arv
-systemctl enable --now nfs-server
-showmount -e localhost`
-      },
-      {
-        dev: 'HQ-CLI', text: 'autofs: главный файл и карта',
-        cmd: `apt-get install -y nfs-utils autofs
-mkdir -p /mnt/nfs
+        dev: 'HQ-CLI', text: 'Вариант А — автомонтирование через autofs (формулировка «автомонтирование»)',
+        cmd: `apt-get install -y autofs
 vim /etc/auto.master`,
-        file: {
-          path: '/etc/auto.master (строка в конец)',
-          body: '/mnt/nfs  /etc/auto.nfs  --timeout=60'
-        }
+        file: { path: '/etc/auto.master (строка в конец)', body: '/mnt/nfs  /etc/auto.nfs  --timeout=60' }
       },
       {
-        dev: 'HQ-CLI', text: 'Карта монтирования',
+        dev: 'HQ-CLI', text: 'Вариант А — карта',
         cmd: 'vim /etc/auto.nfs',
         file: { path: '/etc/auto.nfs', body: 'shared   -fstype=nfs4,rw   {{HQ_SRV.ip}}:/raid/nfs' }
       },
-      { dev: 'HQ-CLI', text: 'Запуск autofs', cmd: 'systemctl enable --now autofs' }
+      { dev: 'HQ-CLI', text: 'Вариант А — запуск', cmd: 'systemctl enable --now autofs\nls /mnt/nfs/shared\ndf -h | grep nfs' },
+      {
+        dev: 'HQ-CLI', text: 'Вариант Б — как в методичке: строка в fstab',
+        cmd: `vim /etc/fstab`,
+        file: { path: '/etc/fstab (строка в конец)', body: '{{HQ_SRV.ip}}:/raid/nfs /mnt/nfs nfs defaults,_netdev 0 0' }
+      },
+      { dev: 'HQ-CLI', text: 'Вариант Б — применить', cmd: 'mount -av\ndf -h | grep nfs' }
     ],
     check: [
       { dev: 'HQ-SRV', cmd: 'exportfs -v', expect: '/raid/nfs с {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}} и rw' },
-      { dev: 'HQ-CLI', cmd: 'ls /mnt/nfs/shared', expect: 'папка смонтировалась по обращению' },
-      { dev: 'HQ-CLI', cmd: 'df -h | grep nfs', expect: 'nfs4 от {{HQ_SRV.ip}}' },
-      { dev: 'HQ-SRV', cmd: 'touch /raid/nfs/ot-server', expect: 'файл виден на клиенте' }
+      { dev: 'HQ-CLI', cmd: 'touch /mnt/nfs/shared/proba', expect: 'файл создан' },
+      { dev: 'HQ-SRV', cmd: 'ls /raid/nfs', expect: 'proba виден на сервере' }
     ],
-    report: [{ req: 'пункт 2.3 — основные параметры сервера', cmd: 'exportfs -v\nshowmount -e localhost' }, { req: 'на клиенте', cmd: 'df -h | grep nfs' }],
-    pitfall: 'Экспорт «для всех» (`*`) вместо одной сети — по КИМу доступ только для сети HQ-CLI, снимут. И монтирование через fstab вместо autofs: требование — автомонтирование, fstab формально не считается.'
+    report: [{ req: 'пункт 2.3 — основные параметры сервера', cmd: 'exportfs -v\nshowmount -e localhost' }, { req: 'клиент', cmd: 'df -h | grep nfs' }],
+    pitfall: 'Экспорт для сети 192.168.200.0/24 «как в примере» вместо своей /28 — доступ получают чужие адреса, и это нарушение условия. На клиенте монтируют без _netdev — при недоступном сервере загрузка висит. И nfs-server не стартовал из-за занятого portmapper, если до этого стоял samba-internal DNS на 111.'
   },
   {
     module: 2, num: 4, title: 'Служба времени chrony: ISP сервером, четыре клиента', devices: ['ISP', 'HQ-SRV', 'HQ-CLI', 'BR-RTR', 'BR-SRV'], time: '12 мин',
-    why: 'Сервер NTP — маршрутизатор ISP, вышестоящий источник на выбор участника, стратум сервера — 5. Клиентами по КИМу идут ровно четыре узла: HQ-SRV, HQ-CLI, BR-RTR и BR-SRV. HQ-RTR и BR-FW в списке клиентов нет.',
+    why: 'Сервер времени — ISP: вышестоящий NTP на выбор участника, стратум сервера 5. Клиенты ровно четыре: HQ-SRV, HQ-CLI, BR-RTR, BR-SRV. HQ-RTR и BR-FW в списке нет — настраивать их не нужно.',
     steps: [
       {
-        dev: 'ISP', text: 'Сервер времени',
+        dev: 'ISP', text: 'Конфиг сервера',
         cmd: 'apt-get install -y chrony\nvim /etc/chrony.conf',
         file: {
           path: '/etc/chrony.conf (ISP)',
-          body: 'pool {{NTP_POOL}} iburst\nlocal stratum 5\nallow all\nbindaddress 0.0.0.0'
+          body: 'pool {{NTP_POOL}} iburst\nlocal stratum 5\nallow all'
         }
       },
-      { dev: 'ISP', text: 'Запуск и разрешение UDP 123', cmd: 'systemctl enable --now chronyd\niptables -A INPUT -p udp --dport 123 -j ACCEPT\nservice iptables save' },
+      { dev: 'ISP', text: 'Перезапуск и разрешение NTP', cmd: 'systemctl restart chronyd\nsystemctl enable chronyd\niptables -A INPUT -p udp --dport 123 -j ACCEPT\nservice iptables save' },
       {
-        dev: 'HQ-SRV', text: 'Клиент: источник — адрес ISP со стороны HQ',
+        dev: 'HQ-SRV', text: 'Клиент: источник — интерфейс ISP со стороны HQ',
         cmd: `apt-get install -y chrony
-sed -i "s/^pool /# pool /" /etc/chrony.conf
 echo "server {{ISP_HQ.ip}} iburst" >> /etc/chrony.conf
-systemctl enable --now chronyd
+systemctl restart chronyd
+systemctl enable chronyd`
+      },
+      {
+        dev: 'HQ-CLI', text: 'Клиент',
+        cmd: `apt-get install -y chrony
+echo "server {{ISP_HQ.ip}} iburst" >> /etc/chrony.conf
 systemctl restart chronyd`
       },
       {
-        dev: 'HQ-CLI', text: 'Клиент: тот же источник',
+        dev: 'BR-RTR', text: 'Клиент: интерфейс ISP со стороны BR',
         cmd: `apt-get install -y chrony
-sed -i "s/^pool /# pool /" /etc/chrony.conf
-echo "server {{ISP_HQ.ip}} iburst" >> /etc/chrony.conf
-systemctl enable --now chronyd`
-      },
-      {
-        dev: 'BR-RTR', text: 'Клиент: ISP со стороны BR',
-        cmd: `apt-get install -y chrony
-sed -i "s/^pool /# pool /" /etc/chrony.conf
 echo "server {{ISP_BR.ip}} iburst" >> /etc/chrony.conf
-systemctl enable --now chronyd`
+systemctl restart chronyd`
       },
       {
         dev: 'BR-SRV', text: 'Клиент: путь к ISP через экран',
         cmd: `apt-get install -y chrony
-sed -i "s/^pool /# pool /" /etc/chrony.conf
 echo "server {{ISP_BR.ip}} iburst" >> /etc/chrony.conf
-systemctl enable --now chronyd`,
-        note: 'BR-SRV ходит к ISP через BR-FW и BR-RTR. Если NTP не проходит, а маршрутизация есть — смотри, не включён ли на BR-FW DROP для UDP 123, и есть ли на ISP allow для сети BR.'
+systemctl restart chronyd`,
+        note: 'BR-SRV идёт к ISP через BR-FW и BR-RTR. Если источник не появляется, а маршрутизация есть — смотри, не отсекает ли BR-FW UDP 123, и есть ли на ISP allow для сети BR.'
       }
     ],
     check: [
       { dev: 'ISP', cmd: 'chronyc tracking', expect: 'Stratum: 5 (или меньше, если внешний источник живой)' },
-      { dev: 'HQ-SRV', cmd: 'chronyc sources -v', expect: 'источник помечен знаком *' },
-      { dev: 'BR-SRV', cmd: 'chronyc sources -v', expect: 'и из-за экрана синхронизация есть' }
+      { dev: 'HQ-SRV', cmd: 'chronyc sources -v', expect: 'у источника знак *' },
+      { dev: 'BR-SRV', cmd: 'chronyc sources -v', expect: 'синхронизация есть и из-за экрана' },
+      { dev: 'любой узел', cmd: 'date', expect: 'одинаковое время' }
     ],
     report: [{ req: 'пункт 2.4', cmd: 'chronyc sources -v\nchronyc tracking' }],
-    pitfall: 'Ставят клиентов на все семь узлов — лишняя работа и риск, что эксперт спросит, почему HQ-RTR синхронизируется не по заданию. И забывают `local stratum 5`: без него ISP без внешнего NTP не отвечает клиентам вовсе.'
+    pitfall: 'Без `local stratum 5` ISP без внешнего NTP клиентам не отвечает. systemd-timesyncd не отключён — два демона делят порт. И на EcoRouter клиентах команда другая (`ntp server <шлюз>` в conf t + write memory) — здесь ведём Linux.'
   },
   {
-    module: 2, num: 5, title: 'Ansible на BR-SRV: инвентарь из четырёх машин и pong', devices: ['BR-SRV'], time: '14 мин',
-    why: 'Файл инвентаря должен включать HQ-SRV, HQ-CLI, HQ-RTR и BR-RTR; рабочий каталог — /etc/ansible; все четыре машины обязаны отвечать pong без предупреждений. Отсутствие предупреждений означает отключённую проверку ключа и заранее разосланный ключ.',
+    module: 2, num: 5, title: 'Ansible на BR-SRV: инвентарь из четырёх машин и pong', devices: ['BR-SRV'], time: '15 мин',
+    why: 'Файл инвентаря должен включать HQ-SRV, HQ-CLI, HQ-RTR и BR-RTR; рабочий каталог — /etc/ansible; все машины отвечают pong без предупреждений и ошибок. «Без предупреждений» означает выключенную проверку ключа и заранее разосланный ключ либо sshpass.',
     steps: [
       {
-        dev: 'BR-SRV', text: 'Установка, рабочий каталог, ключ',
-        cmd: `apt-get install -y ansible
-mkdir -p /etc/ansible /etc/ansible/PC-INFO
-ssh-keygen -t rsa -b 4096 -N "" -f /root/.ssh/id_rsa`,
+        dev: 'BR-SRV', text: 'Пакеты',
+        cmd: 'apt-get update && apt-get install -y ansible sshpass\nmkdir -p /etc/ansible/PC-INFO\nansible --version | head -3'
+      },
+      {
+        dev: 'BR-SRV', text: 'ansible.cfg',
+        cmd: 'vim /etc/ansible/ansible.cfg',
         file: {
           path: '/etc/ansible/ansible.cfg',
-          body: '[defaults]\ninventory      = /etc/ansible/hosts\nhost_key_checking = False\nremote_user    = sshuser\nprivate_key_file = /root/.ssh/id_rsa\nroles_path     = /etc/ansible/roles'
+          body: '[defaults]\ninventory      = /etc/ansible/hosts\nhost_key_checking = False\nremote_user    = sshuser\nprivate_key_file = /root/.ssh/id_rsa'
         }
       },
       {
-        dev: 'BR-SRV', text: 'Инвентарь: ровно четыре узла из задания',
+        dev: 'BR-SRV', text: 'Инвентарь: четыре узла',
         cmd: 'vim /etc/ansible/hosts',
         file: {
           path: '/etc/ansible/hosts',
-          body: '[all]\nhq-srv.{{DOMAIN}}  ansible_user=sshuser    ansible_port={{SSH_PORT}}\nhq-cli.{{DOMAIN}}  ansible_user=sshuser    ansible_port={{SSH_PORT}}\nhq-rtr.{{DOMAIN}}  ansible_user=net_admin  ansible_port=22\nbr-rtr.{{DOMAIN}}  ansible_user=net_admin  ansible_port=22'
+          body: '[all]\nhq-srv.{{DOMAIN}}  ansible_user=sshuser   ansible_port={{SSH_PORT}}\nhq-cli.{{DOMAIN}}  ansible_user=sshuser   ansible_port={{SSH_PORT}}\nhq-rtr.{{DOMAIN}}  ansible_user=net_admin ansible_port=22\nbr-rtr.{{DOMAIN}}  ansible_user=net_admin ansible_port=22'
         }
       },
       {
-        dev: 'BR-SRV', text: 'Разослать ключи',
-        cmd: `ssh-copy-id -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}
+        dev: 'BR-SRV', text: 'Ключ и рассылка',
+        cmd: `ssh-keygen -t rsa -b 4096 -N "" -f /root/.ssh/id_rsa
+ssh-copy-id -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}
 ssh-copy-id -p {{SSH_PORT}} sshuser@{{HQ_CLI.ip}}
 ssh-copy-id net_admin@{{HQ_RTR_WAN.ip}}
-ssh-copy-id net_admin@{{BR_RTR_WAN.ip}}`
+ssh-copy-id net_admin@{{BR_RTR_WAN.ip}}`,
+        note: 'Вместо ключей методичка допускает sshpass: в инвентаре добавить ansible_password={{PASS}}. Это быстрее, но пароль светится в hosts — эксперт может обратить внимание. Если роутеры будут на EcoRouter, нужны ещё: ansible-galaxy collection install ansible.netcommon cisco.ios, apt-get install -y python3-module-pip, pip3 install ansible-pylibssh и `(config)# security none` на самом роутере.'
       },
       { dev: 'BR-SRV', text: 'Проверка', cmd: 'cd /etc/ansible\nansible all -m ping' }
     ],
     check: [
-      { dev: 'BR-SRV', cmd: 'ansible all -m ping | grep -c pong', expect: '4 — все узлы отвечают pong' },
-      { dev: 'BR-SRV', cmd: 'ansible --version | head -3', expect: 'configured module search path / etc/ansible — рабочий каталог на месте' },
-      { dev: 'BR-SRV', cmd: 'ansible all -m command -a "hostname -f" -o', expect: 'имена четырёх машин' }
+      { dev: 'BR-SRV', cmd: 'ansible all -m ping | grep -c pong', expect: '4' },
+      { dev: 'BR-SRV', cmd: 'ansible all -m command -a "hostname -f" -o', expect: 'имена четырёх машин, без yellow WARNING' }
     ],
     report: [{ req: 'пункт 2.5', cmd: 'ansible all -m ping\ncat /etc/ansible/hosts' }],
-    pitfall: 'BR-SRV сам в инвентарь не входит (его там и нет по КИМу) — не добавляй. Предупреждение «Unreachable / SSH key changed» лечится host_key_checking=False, а не ручным yes. На HQ-CLI пользователь sshuser должен иметь sudo, иначе facts соберутся криво.'
+    pitfall: 'BR-SRV в инвентарь не входит — по заданию только четыре перечисленные машины. Жёлтое предупреждение про unknown host = не отключён host_key_checking. И на HQ-CLI sshuser без sudo — ping проходит, а facts потом падают.'
   },
   {
-    module: 2, num: 6, title: 'Веб-приложение testapp в Docker на BR-SRV', devices: ['BR-SRV'], time: '15 мин',
-    why: 'Стек из двух контейнеров (веб-приложение и база) разворачивается средствами docker по ФАЙЛУ compose.yaml, который лежит в образе Additional.iso, из образов site_latest и mariadb_latest из той же директории docker. Приложение testapp должно быть доступно снаружи на порту 8080.',
+    module: 2, num: 6, title: 'Веб-приложение testapp в Docker на BR-SRV', devices: ['BR-SRV'], time: '18 мин',
+    why: 'Стек из двух контейнеров — приложение и база. В ALT ставят docker-engine и docker-compose-v2 (не docker-ce), ISO монтируют в /mnt, образы импортируют из /mnt/docker, параметры берут из readme.txt рядом с ними. Требование: приложение доступно снаружи на 8080 и поднимается само после перезапуска узла или контейнеров.',
     steps: [
-      { dev: 'BR-SRV', text: 'Установить docker и docker compose', cmd: 'apt-get install -y docker docker-compose-plugin\nsystemctl enable --now docker\ndocker version' },
       {
-        dev: 'BR-SRV', text: 'Смонтировать Additional.iso и загрузить образы',
-        cmd: `mkdir -p /media/cdrom
-mount /dev/sr0 /media/cdrom
-ls /media/cdrom/
-ls /media/cdrom/docker/
-for f in /media/cdrom/docker/*.tar; do docker load -i "$f"; done
+        dev: 'BR-SRV', text: 'Пакеты и служба',
+        cmd: `apt-get install -y docker-engine docker-compose-v2
+systemctl enable --now docker.service
+docker version | head -8`
+      },
+      {
+        dev: 'BR-SRV', text: 'Смонтировать Additional.iso и импортировать образы',
+        cmd: `mount /dev/sr0 /mnt/
+ls /mnt/docker/
+cat /mnt/docker/readme.txt
+docker load < /mnt/docker/site_latest.tar
+docker load < /mnt/docker/mariadb_latest.tar
 docker images`
       },
       {
-        dev: 'BR-SRV', text: 'Запустить стек готовым compose.yaml из образа',
-        cmd: `mkdir -p /opt/docker
-cp /media/cdrom/docker/compose.yaml /opt/docker/ 2>/dev/null || cp /media/cdrom/compose.yaml /opt/docker/
-cd /opt/docker
-ls -l
-docker compose up -d`,
-        note: 'Файл compose.yaml именно из ISO — не пиши свой: эксперт сверяет, что использован предоставленный. Если внутри указаны имена site_latest / mariadb_latest, они должны совпасть с выводом docker images.'
+        dev: 'BR-SRV', text: 'compose.yaml с параметрами из readme.txt',
+        cmd: `mkdir -p /opt/docker && cd /opt/docker
+cp /mnt/docker/compose.yaml . 2>/dev/null || vim compose.yaml`,
+        file: {
+          path: '/opt/docker/compose.yaml',
+          body: `services:
+  tespapp:
+    image: site_latest
+    container_name: tespapp
+    restart: always
+    ports:
+      - "8080:8080"
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: appdb_maria
+      DB_USER: webapp
+      DB_PASSWORD: {{PASS}}
+    depends_on:
+      - db
+  db:
+    image: mariadb_latest
+    container_name: db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: {{PASS}}
+      MYSQL_DATABASE: appdb_maria
+      MYSQL_USER: webapp
+      MYSQL_PASSWORD: {{PASS}}`
+        },
+        note: 'Имена контейнеров и переменные — как в readme.txt и в формулировке: БД mariadb, пользователь и пароль из перечня переменных, имя БД appdb_maria, порт приложения 8080. В методичке основной контейнер называется tespapp (такая опечатка в КИМе) — оставь ровно так, как требует предоставленный compose.yaml/readme, не «исправляй».'
       },
-      { dev: 'BR-SRV', text: 'Если compose.yaml требует правки порта', cmd: 'grep -n "ports" -A2 /opt/docker/compose.yaml\ndocker compose down && docker compose up -d' }
+      { dev: 'BR-SRV', text: 'Запуск стека', cmd: 'cd /opt/docker\ndocker compose up -d\ndocker compose ps' }
     ],
     check: [
-      { dev: 'BR-SRV', cmd: 'docker ps', expect: 'два контейнера в статусе Up' },
-      { dev: 'BR-SRV', cmd: 'curl -sI http://localhost:8080 | head -3', expect: 'HTTP 200 от testapp' },
-      { dev: 'HQ-SRV', cmd: 'curl -sI http://{{BR_SRV.ip}}:8080 | head -3', expect: 'доступ из другой сети (через экран и туннель)' }
+      { dev: 'BR-SRV', cmd: 'docker compose ps', expect: 'оба контейнера Up, restart always' },
+      { dev: 'BR-SRV', cmd: 'curl -sI http://localhost:8080 | head -3', expect: 'HTTP 200' },
+      { dev: 'BR-SRV', cmd: 'reboot', expect: 'после перезагрузки приложение снова отвечает на 8080 — это отдельный критерий' },
+      { dev: 'HQ-CLI', cmd: 'curl -sI http://{{BR_SRV.ip}}:8080 | head -3', expect: 'доступ с других узлов' }
     ],
-    report: [{ req: 'пункт 2.6', cmd: 'docker images\ndocker ps\ncurl -sI http://localhost:8080' }],
-    pitfall: 'Переписывают compose.yaml своим — формальное нарушение требования. И не публикуют 8080 на 0.0.0.0 (127.0.0.1:8080) — снаружи порт не отвечает, а проверка идёт извне. Если образы называются site:latest, а в compose стоит site_latest — стек не поднимется.'
+    report: [{ req: 'пункт 2.6', cmd: 'docker images\ndocker compose ps\ncurl -sI http://localhost:8080' }],
+    pitfall: 'docker-ce/docker-compose из чужих репозиториев в ALT не ставятся — нужен docker-engine + docker-compose-v2. Публикация на 127.0.0.1:8080 вместо 0.0.0.0 — снаружи порт не отвечает. Нет restart: always — требование «работоспособно после перезапуска узла» не выполнено.'
   },
   {
-    module: 2, num: 7, title: 'Веб-приложение на HQ-SRV: Apache + MariaDB + дамп webdb', devices: ['HQ-SRV'], time: '15 мин',
-    why: 'Файлы приложения и dump.sql берут из директории web образа Additional.iso. Обязательные действия: импорт схемы и данных в базу webdb, создание пользователя web с паролем из условия и правами на эту базу, копирование index.php и logo.png в корень сайта, правка учётных данных подключения в index.php.',
+    module: 2, num: 7, title: 'Веб-приложение на HQ-SRV: Apache + MariaDB + дамп webdb', devices: ['HQ-SRV'], time: '18 мин',
+    why: 'В ALT весь стек одной кнопкой — пакет lamp-server (Apache + PHP + MariaDB). Служба веб-сервера в ALT называется httpd2, а не httpd, и клиент базы — mariadb, а не mysql. Дамп иногда приходит в UTF-16 — тогда его сначала конвертят iconv.',
     steps: [
-      { dev: 'HQ-SRV', text: 'Установить стек', cmd: 'apt-get install -y apache2 php php-mysqli mariadb-server\nsystemctl enable --now mariadb\nsystemctl enable --now httpd' },
       {
-        dev: 'HQ-SRV', text: 'Файлы приложения из ISO в корень сайта',
-        cmd: `mkdir -p /media/cdrom
-mount /dev/sr0 /media/cdrom
-ls /media/cdrom/web/
-cp /media/cdrom/web/index.php /media/cdrom/web/logo.png /var/www/html/
+        dev: 'HQ-SRV', text: 'Установить стек',
+        cmd: `apt-get install -y lamp-server
+systemctl enable --now mariadb
+systemctl enable --now httpd22`
+      },
+      {
+        dev: 'HQ-SRV', text: 'Файлы приложения в каталог веб-сервера',
+        cmd: `mount /dev/sr0 /mnt/
+ls /mnt/web/
+cp /mnt/web/index.php /var/www/html/
+cp /mnt/web/logo.png /var/www/html/ 2>/dev/null
+cp -r /mnt/web/images /var/www/html/ 2>/dev/null
 ls -l /var/www/html/`
       },
       {
-        dev: 'HQ-SRV', text: 'База webdb, пользователь web, импорт дампа',
-        cmd: `mysql -u root << 'SQLEOF'
-CREATE DATABASE IF NOT EXISTS webdb;
-CREATE USER IF NOT EXISTS 'web'@'localhost' IDENTIFIED BY '{{PASS}}';
-GRANT ALL PRIVILEGES ON webdb.* TO 'web'@'localhost';
+        dev: 'HQ-SRV', text: 'База webdb и пользователь web',
+        cmd: `mariadb -u root << 'SQLEOF'
+CREATE DATABASE webdb;
+CREATE USER 'web'@'localhost' IDENTIFIED BY '{{PASS}}';
+GRANT ALL PRIVILEGES ON webdb.* TO 'web'@'localhost' WITH GRANT OPTION;
 FLUSH PRIVILEGES;
-SQLEOF
-mysql webdb < /media/cdrom/web/dump.sql
-mysql -u web -p{{PASS}} -e "USE webdb; SHOW TABLES;"`
+EXIT
+SQLEOF`
+      },
+      {
+        dev: 'HQ-SRV', text: 'Импорт дампа',
+        cmd: `cd /root
+cp /mnt/web/dump.sql ./
+mariadb -u web -p{{PASS}} -D webdb < dump.sql
+mariadb -u web -p{{PASS}} -D webdb -e "SHOW TABLES;"`,
+        note: 'Если dump.sql в кодировке UTF-16 (проверяется командой file dump.sql), импорт упадёт. Тогда: iconv -f UTF-16LE -t UTF-8 dump.sql -o dump_new.sql и импортировать dump_new.sql той же командой.'
       },
       {
         dev: 'HQ-SRV', text: 'Учётные данные подключения в index.php',
         cmd: `grep -n -iE "host|user|pass|db|database" /var/www/html/index.php | head -20
 vim /var/www/html/index.php
-systemctl restart httpd`,
-        note: 'В index.php сверяют четыре значения: хост (localhost), имя БД (webdb), пользователь (web), пароль {{PASS}}. Логотип должен отдаваться по http://…/logo.png — если путь в html другой, правь его, а не перемещай файл.'
+systemctl restart httpd22`
       }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'curl -s http://localhost/ | head -20', expect: 'страница приложения без ошибки подключения к БД' },
+      { dev: 'HQ-SRV', cmd: 'curl -s http://localhost/ | head -20', expect: 'страница приложения, без ошибки подключения к БД' },
       { dev: 'HQ-SRV', cmd: 'curl -sI http://localhost/logo.png | head -3', expect: '200, image/png' },
-      { dev: 'HQ-SRV', cmd: 'mysql -e "SHOW DATABASES;"', expect: 'webdb есть' }
+      { dev: 'HQ-SRV', cmd: 'mariadb -u web -p{{PASS}} -D webdb -e "SELECT COUNT(*) FROM <таблица>;"', expect: 'данные из дампа на месте' }
     ],
-    report: [{ req: 'пункт 2.7 — основные параметры', cmd: 'curl -s http://localhost/ | head -20\nmysql -u web -p{{PASS}} -e "SHOW TABLES FROM webdb;"' }],
-    pitfall: 'Дамп импортируют в базу с другим именем (например testdb) — приложение не находит таблицы. Не ставят php-mysqli — белый экран. И забывают, что logo.png должен лежать в корне сайта, а не в /var/www/html/web/.'
+    report: [{ req: 'пункт 2.7 — основные параметры', cmd: 'curl -s http://localhost/ | head -20\nmariadb -u web -p{{PASS}} -D webdb -e "SHOW TABLES;"' }],
+    pitfall: 'Команда mysql и служба httpd в ALT не находятся — это ошибка «не работает» по умолчанию: нужен mariadb и httpd2. Дамп импортируют в базу с другим именем или под root без пользователя web — приложение не подключается. И копруют только index.php, забывая директорию images: картинки тогда 404.'
   },
   {
     module: 2, num: 8, title: 'Статическая трансляция портов на HQ-RTR и BR-RTR', devices: RTRS, time: '10 мин',
-    why: 'Четыре проброса по КИМу: 8080 → приложение testapp на BR-SRV (на BR-RTR), 8080 → веб-приложение на HQ-SRV (на HQ-RTR), и 2027 → 2027 на оба сервера для внешнего SSH. Правило DNAT обязательно дополняют разрешением в FORWARD.',
+    why: 'Четыре проброса: 8080 → веб-приложение на HQ-SRV (на HQ-RTR), 8080 → testapp на BR-SRV (на BR-RTR), и порт {{SSH_PORT}} → {{SSH_PORT}} на оба сервера для внешнего SSH. На Linux это DNAT в цепочке PREROUTING плюс разрешение в FORWARD.',
     steps: [
       {
-        dev: 'HQ-RTR', text: '8080 → HQ-SRV и 2027 → HQ-SRV',
+        dev: 'HQ-RTR', text: '8080 → HQ-SRV:80 и {{SSH_PORT}} → HQ-SRV',
         cmd: `iptables -t nat -A PREROUTING -i {{IF_HQRTR_WAN}} -p tcp --dport 8080 -j DNAT --to-destination {{HQ_SRV.ip}}:80
 iptables -A FORWARD -d {{HQ_SRV.ip}} -p tcp --dport 80 -j ACCEPT
 iptables -t nat -A PREROUTING -i {{IF_HQRTR_WAN}} -p tcp --dport {{SSH_PORT}} -j DNAT --to-destination {{HQ_SRV.ip}}:{{SSH_PORT}}
 iptables -A FORWARD -d {{HQ_SRV.ip}} -p tcp --dport {{SSH_PORT}} -j ACCEPT
 service iptables save`,
-        note: 'Веб-приложение на HQ-SRV слушает 80, а снаружи его просят на 8080 — отсюда несоответствие портов в DNAT. Если по факту приложение поднято на 8080, ставь :8080.'
+        note: 'Веб-приложение на HQ-SRV слушает 80, снаружи его просят на 8080 — отсюда разные порты в DNAT (в методе EcoRouter это одна строка: ip nat source static tcp {{HQ_SRV.ip}} 80 {{HQ_RTR_WAN.ip}} 8080). Если приложение поднято на 8080 — ставь :8080.'
       },
       {
-        dev: 'BR-RTR', text: '8080 → BR-SRV (testapp) и 2027 → BR-SRV',
+        dev: 'BR-RTR', text: '8080 → BR-SRV и {{SSH_PORT}} → BR-SRV',
         cmd: `iptables -t nat -A PREROUTING -i {{IF_BRRTR_WAN}} -p tcp --dport 8080 -j DNAT --to-destination {{BR_SRV.ip}}:8080
 iptables -A FORWARD -d {{BR_SRV.ip}} -p tcp --dport 8080 -j ACCEPT
 iptables -t nat -A PREROUTING -i {{IF_BRRTR_WAN}} -p tcp --dport {{SSH_PORT}} -j DNAT --to-destination {{BR_SRV.ip}}:{{SSH_PORT}}
 iptables -A FORWARD -d {{BR_SRV.ip}} -p tcp --dport {{SSH_PORT}} -j ACCEPT
 service iptables save`,
-        note: 'Путь к BR-SRV идёт через BR-FW, поэтому на экране тоже должно быть разрешено пересылание на {{BR_SRV.ip}} (см. пункт 3.x про фильтрацию) — иначе DNAT отработает, а пакет не дойдёт.'
+        note: 'Путь к BR-SRV идёт через BR-FW: на экране должно быть разрешено пересылание на {{BR_SRV.ip}}, иначе DNAT отработает, а пакет не дойдёт.'
       }
     ],
     check: [
       { dev: 'HQ-RTR', cmd: 'iptables -t nat -L PREROUTING -n -v', expect: 'два правила DNAT' },
-      { dev: 'ISP', cmd: 'curl -sI http://{{HQ_RTR_WAN.ip}}:8080 | head -3', expect: 'ответ от веб-приложения HQ-SRV' },
-      { dev: 'ISP', cmd: 'curl -sI http://{{BR_RTR_WAN.ip}}:8080 | head -3', expect: 'ответ от testapp на BR-SRV' },
-      { dev: 'HQ-CLI', cmd: 'ssh -p {{SSH_PORT}} sshuser@{{HQ_RTR_WAN.ip}}', expect: 'SSH через проброс' }
+      { dev: 'ISP', cmd: 'curl -sI http://{{HQ_RTR_WAN.ip}}:8080 | head -3', expect: 'ответ от приложения HQ-SRV' },
+      { dev: 'ISP', cmd: 'curl -sI http://{{BR_RTR_WAN.ip}}:8080 | head -3', expect: 'ответ от testapp' },
+      { dev: 'ISP', cmd: 'ssh -p {{SSH_PORT}} sshuser@{{HQ_RTR_WAN.ip}}', expect: 'SSH через проброс' }
     ],
     report: [{ req: 'пункт 2.8', cmd: 'iptables -t nat -L PREROUTING -n -v\niptables -S FORWARD | head -20' }],
-    pitfall: 'DNAT без правила FORWARD — соединение висит. Проброс на -o вместо -i. И на BR-RTR забывают, что за ним экран: проверять надо не только NAT, но и фильтрацию на BR-FW.'
+    pitfall: 'Только DNAT без FORWARD — соединение висит. Проброс на -o вместо -i. Не сделали service iptables save — после перезагрузки пробросов нет, а проверка «доступно извне» как раз после ребута и делается.'
   },
   {
     module: 2, num: 9, title: 'Яндекс Браузер на HQ-CLI', devices: ['HQ-CLI'], time: '5 мин',
-    why: 'Отдельный проверяемый пункт: установить браузер и отметить установку в отчёте. Нужен он для дальнейшей проверки https-сайтов под доменным пользователем в задании 3.',
+    why: 'Отдельный проверяемый пункт: установить удобным способом и отметить в отчёте. Нужен для дальнейших проверок сайта и сертификатов.',
     steps: [
       {
-        dev: 'HQ-CLI', text: 'Установка',
-        cmd: `apt-cache search yandex
-apt-get install -y yandex-browser-stable
-# если пакета в репозитории нет:
-cd /tmp
+        dev: 'HQ-CLI', text: 'Установка из репозитория',
+        cmd: `apt-get install -y yandex-browser-stable
+rpm -q yandex-browser-stable`
+      },
+      {
+        dev: 'HQ-CLI', text: 'Если пакета нет — через Центр приложений или rpm',
+        cmd: `cd /tmp
 curl -LO "https://repo.yandex.ru/yandex-browser/rpm/stable/x86_64/yandex-browser-current.stable.x86_64.rpm"
-rpm -ivh yandex-browser-current.stable.x86_64.rpm || apt-get install -y ./yandex-browser-current.stable.x86_64.rpm`
+apt-get install -y ./yandex-browser-current.stable.x86_64.rpm || rpm -ivh yandex-browser-current.stable.x86_64.rpm`,
+        note: 'Второй «удобный способ» из методички — Центр приложений (графически). На экзамене быстрее apt, но если репозиторий недоступен, Центр приложений с заранее скачанным пакетом спасает.'
       }
     ],
     check: [
-      { dev: 'HQ-CLI', cmd: 'rpm -q yandex-browser-stable', expect: 'имя и версия пакета' },
-      { dev: 'HQ-CLI', cmd: 'yandex-browser --version 2>/dev/null || which yandex-browser', expect: 'браузер найден' }
+      { dev: 'HQ-CLI', cmd: 'rpm -q yandex-browser-stable', expect: 'имя и версия' },
+      { dev: 'HQ-CLI', cmd: 'rpm -qa | grep yandex', expect: 'пакет в списке — это и есть запись в отчёт' }
     ],
     report: [{ req: 'пункт 2.9 — установка браузера', cmd: 'rpm -qa | grep yandex' }],
-    pitfall: 'rpm без решения зависимостей ставится, но не запускается. На ВМ без графики проверяют именно rpm -q — скриншот запуска сделать не получится заранее.'
+    pitfall: 'rpm -ivh без зависимостей ставится, но не запускается — apt-get install ./файл.rpm решает зависимости сам. Скриншот для отчёта делают именно с rpm -qa, если на ВМ нет графики.'
   }
 );
+
 
 /* ==================== ЗАДАНИЕ 3 ==================== */
 
@@ -1054,9 +1129,9 @@ sed -i 's/\\r$//' import.sh
       { dev: 'ISP', text: 'Установить nginx', cmd: 'apt-get install -y nginx\nsystemctl enable nginx' },
       {
         dev: 'ISP', text: 'Виртуальные хосты',
-        cmd: 'vim /etc/nginx/conf.d/proxy.conf',
+        cmd: 'vim /etc/nginx/sites-available.d/default.conf',
         file: {
-          path: '/etc/nginx/conf.d/proxy.conf',
+          path: '/etc/nginx/sites-available.d/default.conf',
           body: `server {
     listen 80;
     server_name web.{{DOMAIN}};
@@ -1082,7 +1157,21 @@ server {
         },
         note: 'proxy_pass на адреса роутеров, потому что снаружи до приложений ведут пробросы из пункта 2.8: 8080 на HQ-RTR → HQ-SRV:80, 8080 на BR-RTR → BR-SRV:8080. Если задание требует обращаться напрямую к серверам — подставь {{HQ_SRV.ip}}:80 и {{BR_SRV.ip}}:8080 и проверь путь через экран.'
       },
-      { dev: 'ISP', text: 'Проверить и применить', cmd: 'nginx -t\nsystemctl restart nginx\nss -tlnp | grep :80' }
+      {
+        dev: 'ISP', text: 'Включить конфиг символической ссылкой',
+        cmd: `ln -s /etc/nginx/sites-available.d/default.conf /etc/nginx/sites-enabled.d/
+nginx -t`
+      },
+      { dev: 'ISP', text: 'Запустить и проверить', cmd: 'systemctl enable --now nginx\nsystemctl restart nginx\nss -tlnp | grep :80' },
+      {
+        dev: 'HQ-CLI', text: 'Если DNS клиента — контроллер домена: записей web и docker в AD нет',
+        cmd: 'vim /etc/hosts',
+        file: {
+          path: '/etc/hosts (строки в конец)',
+          body: '{{ISP_BR.ip}}  web.{{DOMAIN}}\n{{ISP_HQ.ip}}  docker.{{DOMAIN}}'
+        },
+        note: 'Это прямо описано в методичке: после ввода в домен DNS-сервером клиента стал BR-SRV, а там нет A-записей web. и docker., поэтому без строк в /etc/hosts браузер на клиенте не найдёт сайт, хотя прокси на ISP настроен верно.'
+      }
     ],
     check: [
       { dev: 'HQ-CLI', cmd: 'curl -sI http://web.{{DOMAIN}}/ | head -3', expect: 'HTTP от приложения HQ-SRV' },
@@ -1108,7 +1197,7 @@ cat /etc/nginx/.htpasswd`
       },
       {
         dev: 'ISP', text: 'Включить auth в сервере web',
-        cmd: 'vim /etc/nginx/conf.d/proxy.conf',
+        cmd: 'vim /etc/nginx/sites-available.d/default.conf',
         file: {
           path: 'в server-блок web.{{DOMAIN}}',
           body: 'auth_basic "Access restricted";\nauth_basic_user_file /etc/nginx/.htpasswd;'
@@ -1160,7 +1249,7 @@ openssl x509 -in hq-srv.crt -noout -dates -subject`
 cp /etc/pki/ca/hq-srv.crt /etc/pki/ca/hq-srv.key /etc/httpd/ssl/
 chmod 600 /etc/httpd/ssl/hq-srv.key
 vim /etc/httpd/conf.d/ssl.conf
-systemctl restart httpd
+systemctl restart httpd2
 ss -tlnp | grep :443`,
         file: {
           path: '/etc/httpd/conf.d/ssl.conf',
@@ -1186,9 +1275,9 @@ curl -sI https://web.{{DOMAIN}}/ | head -3`,
       },
       {
         dev: 'ISP', text: 'Перенастроить реверсивный прокси на https',
-        cmd: 'vim /etc/nginx/conf.d/proxy.conf',
+        cmd: 'vim /etc/nginx/sites-available.d/default.conf',
         file: {
-          path: '/etc/nginx/conf.d/proxy.conf (после перехода на https)',
+          path: '/etc/nginx/sites-available.d/default.conf (после перехода на https)',
           body: `server {
     listen 80;
     server_name web.{{DOMAIN}} docker.{{DOMAIN}};
