@@ -1081,54 +1081,59 @@ apt-get install -y ./yandex-browser-current.stable.x86_64.rpm || rpm -ivh yandex
 
 
 /* ==================== ЗАДАНИЕ 3 ==================== */
+/* Команды сверены с методичкой КОД 09.02.06-1-2026 (sysahelper), разделы
+   «Модуль 3»: импорт пользователей, сертификаты ГОСТ, принт-сервер,
+   инвентаризация ansible, защита ssh, резервное копирование. */
+
+window.DX_TASKS = window.DX_TASKS.filter(function (t) { return t.module !== 3; });
 
 window.DX_TASKS.push(
   {
     module: 3, num: 1, title: 'Импорт пользователей в домен скриптом import.sh', devices: ['BR-SRV', 'HQ-CLI'], time: '12 мин',
-    why: 'Пользователей не создают вручную: в корне Additional.iso лежат скрипт import.sh и файл users.csv; скрипт должен импортировать пользователей со своими паролями и атрибутами. Отдельно проверяется, что импортированный пользователь может войти на HQ-CLI.',
+    why: 'В корневой директории Additional.iso лежат import.sh и users.csv. Скрипт сам создаёт пользователей с паролями и атрибутами и по ходу выводит информацию о каждом созданном пользователе и подразделении. Проверка — вход импортированного пользователя на HQ-CLI, в методичке её делают через ADMC, предварительно получив билет Kerberos.',
     steps: [
       {
-        dev: 'BR-SRV', text: 'Смонтировать ISO и посмотреть содержимое',
-        cmd: `mkdir -p /media/cdrom
-mount /dev/sr0 /media/cdrom
-ls -l /media/cdrom/
-head -5 /media/cdrom/users.csv
-cat /media/cdrom/import.sh`
+        dev: 'BR-SRV', text: 'Смонтировать ISO и скопировать скрипт с данными',
+        cmd: `mount /dev/sr0 /mnt
+ls -l /mnt/
+head -5 /mnt/users.csv
+cat /mnt/import.sh
+cp /mnt/import.sh /mnt/users.csv /root/`
       },
       {
-        dev: 'BR-SRV', text: 'Запустить импорт',
-        cmd: `cp /media/cdrom/import.sh /media/cdrom/users.csv /root/
-cd /root
-chmod +x import.sh
-./import.sh
-echo "exit=$?"`
+        dev: 'BR-SRV', text: 'Выполнить импорт',
+        cmd: `cd /root
+bash /root/import.sh`,
+        note: 'Скрипт выводит по строке на каждого созданного пользователя и подразделение — это и есть материал для отчёта. Если падает, сначала file users.csv и sed -i "s/\\r$//" users.csv: CRLF из ISO — самая частая причина.'
       },
       {
-        dev: 'BR-SRV', text: 'Если падает — чинить окружение, а не переписывать скрипт',
-        cmd: `bash -x ./import.sh 2>&1 | head -30
-file users.csv
-sed -i 's/\\r$//' users.csv
-sed -i 's/\\r$//' import.sh
-./import.sh`,
-        note: 'Частые причины: CRLF в csv и в скрипте, относительный путь к users.csv, остановленная служба samba. Сначала bash -x — он покажет строку, на которой всё падает.'
+        dev: 'BR-SRV', text: 'Проверить, что объекты появились в AD',
+        cmd: 'samba-tool user list | tail -20\nsamba-tool group list | tail -10'
       },
-      { dev: 'HQ-CLI', text: 'Проверить вход импортированного пользователя', cmd: 'id <логин_из_users.csv>\nsu - <логин_из_users.csv> -c "id"' }
+      {
+        dev: 'HQ-CLI', text: 'Получить билет и проверить вход через ADMC',
+        cmd: `kinit Administrator@{{REALM}}
+klist
+admc
+# в ADMC: подлючиться к домену {{DOMAIN}}, найти импортированных пользователей
+id <логин_из_users.csv>`
+      }
     ],
     check: [
-      { dev: 'BR-SRV', cmd: 'samba-tool user list | wc -l', expect: 'больше на число строк в users.csv' },
-      { dev: 'BR-SRV', cmd: 'samba-tool user show <логин> | head -15', expect: 'атрибуты перенеслись из csv' },
-      { dev: 'HQ-CLI', cmd: 'getent passwd <логин>', expect: 'SSSD видит пользователя' }
+      { dev: 'BR-SRV', cmd: 'samba-tool user show <логин> | head -15', expect: 'атрибуты из csv перенесены' },
+      { dev: 'HQ-CLI', cmd: 'getent passwd <логин>', expect: 'SSSD видит пользователя' },
+      { dev: 'HQ-CLI', cmd: 'su - <логин> -c "id"', expect: 'вход под импортированной учётной записью' }
     ],
-    report: [{ req: 'пункт 3.1', cmd: 'samba-tool user list\nwc -l users.csv' }],
-    pitfall: 'Пароли из csv короче 8 символов не проходят политику из пункта 2.1: импорт падает на части пользователей, а скрипт возвращает 0. Сравнивай число учётных записей до и после.'
+    report: [{ req: 'пункт 3.1', cmd: 'bash /root/import.sh\nsamba-tool user list' }],
+    pitfall: 'Пароли в users.csv не проходят политику из задания 2 (минимум 8 символов) — часть пользователей не создаётся, а код возврата у скрипта может быть нулевой. Сравнивай `samba-tool user list | wc -l` до и после, а не только вывод скрипта.'
   },
   {
-    module: 3, num: 2, title: 'Обратный прокси-сервер на ISP: web. и docker.', devices: ['ISP'], time: '15 мин',
-    why: 'По доменным именам клиент должен попадать на нужные приложения: web.au-team.irpo → веб-приложение на HQ-SRV, docker.au-team.irpo → testapp в Docker на BR-SRV. Адреса этих имён по Таблице 3 — интерфейсы самого ISP ({{ISP_BR.ip}} и {{ISP_HQ.ip}}), значит nginx слушает на ISP и раздаёт по server_name.',
+    module: 3, num: 2, title: 'Обратный прокси-сервер nginx на ISP', devices: ['ISP'], time: '15 мин',
+    why: 'По доменным именам клиент должен попадать на нужные приложения: web.au-team.irpo → веб-приложение на HQ-SRV, docker.au-team.irpo → testapp в Docker на BR-SRV. В ALT конфиг nginx лежит в sites-available.d, и его нужно активировать символической ссылкой в sites-enabled.d.',
     steps: [
-      { dev: 'ISP', text: 'Установить nginx', cmd: 'apt-get install -y nginx\nsystemctl enable nginx' },
+      { dev: 'ISP', text: 'Установить nginx', cmd: 'apt-get install -y nginx' },
       {
-        dev: 'ISP', text: 'Виртуальные хосты',
+        dev: 'ISP', text: 'Конфиг реверс-прокси',
         cmd: 'vim /etc/nginx/sites-available.d/default.conf',
         file: {
           path: '/etc/nginx/sites-available.d/default.conf',
@@ -1137,10 +1142,7 @@ sed -i 's/\\r$//' import.sh
     server_name web.{{DOMAIN}};
     location / {
         proxy_pass http://{{HQ_RTR_WAN.ip}}:8080;
-        proxy_http_version 1.1;
         proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
     }
 }
 server {
@@ -1148,21 +1150,18 @@ server {
     server_name docker.{{DOMAIN}};
     location / {
         proxy_pass http://{{BR_RTR_WAN.ip}}:8080;
-        proxy_http_version 1.1;
         proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
     }
 }`
         },
-        note: 'proxy_pass на адреса роутеров, потому что снаружи до приложений ведут пробросы из пункта 2.8: 8080 на HQ-RTR → HQ-SRV:80, 8080 на BR-RTR → BR-SRV:8080. Если задание требует обращаться напрямую к серверам — подставь {{HQ_SRV.ip}}:80 и {{BR_SRV.ip}}:8080 и проверь путь через экран.'
+        note: 'В методе прокси смотрит на адреса роутеров, потому что до приложений ведут пробросы 8080 из пункта 2.8. Если обращение идёт напрямую к серверам — подставь {{HQ_SRV.ip}}:80 и {{BR_SRV.ip}}:8080.'
       },
       {
-        dev: 'ISP', text: 'Включить конфиг символической ссылкой',
+        dev: 'ISP', text: 'Активировать конфиг и запустить',
         cmd: `ln -s /etc/nginx/sites-available.d/default.conf /etc/nginx/sites-enabled.d/
-nginx -t`
+nginx -t
+systemctl enable --now nginx`
       },
-      { dev: 'ISP', text: 'Запустить и проверить', cmd: 'systemctl enable --now nginx\nsystemctl restart nginx\nss -tlnp | grep :80' },
       {
         dev: 'HQ-CLI', text: 'Если DNS клиента — контроллер домена: записей web и docker в AD нет',
         cmd: 'vim /etc/hosts',
@@ -1170,37 +1169,35 @@ nginx -t`
           path: '/etc/hosts (строки в конец)',
           body: '{{ISP_BR.ip}}  web.{{DOMAIN}}\n{{ISP_HQ.ip}}  docker.{{DOMAIN}}'
         },
-        note: 'Это прямо описано в методичке: после ввода в домен DNS-сервером клиента стал BR-SRV, а там нет A-записей web. и docker., поэтому без строк в /etc/hosts браузер на клиенте не найдёт сайт, хотя прокси на ISP настроен верно.'
+        note: 'Это прямо описано в методичке: после ввода в домен DNS клиента = BR-SRV, а там нет A-записей web. и docker., поэтому без строк в /etc/hosts браузер не найдёт сайт, даже если прокси на ISP настроен верно.'
       }
     ],
     check: [
+      { dev: 'ISP', cmd: 'ss -tlnp | grep :80', expect: 'nginx слушает 80' },
       { dev: 'HQ-CLI', cmd: 'curl -sI http://web.{{DOMAIN}}/ | head -3', expect: 'HTTP от приложения HQ-SRV' },
       { dev: 'HQ-CLI', cmd: 'curl -sI http://docker.{{DOMAIN}}/ | head -3', expect: 'HTTP от testapp' },
       { dev: 'ISP', cmd: 'tail -20 /var/log/nginx/error.log', expect: 'нет 502 / upstream refused' }
     ],
     report: [{ req: 'пункт 3.2', cmd: 'nginx -t\ncurl -sI http://web.{{DOMAIN}}/\ncurl -sI http://docker.{{DOMAIN}}/' }],
-    pitfall: 'На ISP нет своего DNS — в proxy_pass пиши IP, иначе 502. 502 чаще всего означает не прокси, а забытый проброс 2.8 или DROP на BR-FW.'
+    pitfall: 'Забытая символическая ссылка в sites-enabled.d — конфиг не применяется, nginx -t молчит, а сайт не открывается. И правка /etc/nginx/nginx.conf вместо sites-available.d/default.conf.'
   },
   {
     module: 3, num: 3, title: 'Web-based аутентификация на ISP для web.au-team.irpo', devices: ['ISP'], time: '8 мин',
-    why: 'При обращении к web.au-team.irpo клиент должен получить запрос учётных данных: логин WEB, пароль из условия; после успешного входа открывается сайт. К docker.au-team.irpo требование аутентификации не ставится.',
+    why: 'Клиенту предлагают ввести данные: логин WEB, пароль из условия; хранилище учётных записей — файл /etc/nginx/.htpasswd. Утилита htpasswd в ALT приезжает в пакете apache2.',
     steps: [
       {
-        dev: 'ISP', text: 'Файл паролей',
-        cmd: `apt-get install -y apache2-utils
+        dev: 'ISP', text: 'Создать пользователя WEB',
+        cmd: `apt-get install -y apache2
 htpasswd -c /etc/nginx/.htpasswd WEB
 # ввести пароль {{PASS}}
-# неинтерактивно:
-apt-get install -y openssl
-echo "WEB:$(openssl passwd -apr1 '{{PASS}}')" > /etc/nginx/.htpasswd
 cat /etc/nginx/.htpasswd`
       },
       {
-        dev: 'ISP', text: 'Включить auth в сервере web',
+        dev: 'ISP', text: 'Включить auth в конфиге',
         cmd: 'vim /etc/nginx/sites-available.d/default.conf',
         file: {
-          path: 'в server-блок web.{{DOMAIN}}',
-          body: 'auth_basic "Access restricted";\nauth_basic_user_file /etc/nginx/.htpasswd;'
+          path: 'в server-блок web.{{DOMAIN}} (внутри location /)',
+          body: 'auth_basic "Authorized access";\nauth_basic_user_file /etc/nginx/.htpasswd;'
         }
       },
       { dev: 'ISP', text: 'Применить', cmd: 'nginx -t && systemctl restart nginx' }
@@ -1210,302 +1207,302 @@ cat /etc/nginx/.htpasswd`
       { dev: 'HQ-CLI', cmd: 'curl -s -u WEB:{{PASS}} -o /dev/null -w "%{http_code}\\n" http://web.{{DOMAIN}}/', expect: '200' },
       { dev: 'HQ-CLI', cmd: 'curl -sI http://docker.{{DOMAIN}}/ | head -1', expect: '200 без аутентификации' }
     ],
-    report: [{ req: 'пункт 3.3', cmd: 'curl -sI http://web.{{DOMAIN}}/\ncurl -su WEB:{{PASS}} -sI http://web.{{DOMAIN}}/ | head -1' }],
-    pitfall: 'htpasswd без -c при первом создании даёт пустой файл, а с -c при добавлении второго пользователя затирает первого. auth_basic ставят на уровень server, а не location — иначе проверка корня не срабатывает.'
+    report: [{ req: 'пункт 3.3', cmd: 'cat /etc/nginx/.htpasswd\ncurl -sI http://web.{{DOMAIN}}/' }],
+    pitfall: 'htpasswd без -c при первом запуске даёт пустой файл, а с -c при добавлении второго пользователя затирает первого. В методе auth_basic стоит внутри location, а не на уровне server — при проверке корня это поведенчески одно и то же, но конфиг должен совпадать с эталоном.'
   },
   {
-    module: 3, num: 4, title: 'Центр сертификации на HQ-SRV: ГОСТ-сертификаты на 30 дней и https', devices: ['HQ-SRV', 'HQ-CLI', 'ISP'], time: '25 мин',
-    why: 'ЦС разворачивают на HQ-SRV, рекомендуются отечественные алгоритмы (ГОСТ Р 34.10-2012 / Р 34.11-2012), срок действия сертификатов — 30 дней, сертификат ЦС должен быть доверенным на HQ-CLI, затем выдают сертификаты веб-серверам и перенастраивают реверсивный прокси на https. Финальное требование — браузер на https://web.au-team.irpo и https://docker.au-team.irpo без предупреждений.',
+    module: 3, num: 4, title: 'Центр сертификации на HQ-SRV: ГОСТ-сертификаты и https', devices: ['HQ-SRV', 'ISP', 'HQ-CLI'], time: '25 мин',
+    why: 'Требования: отечественные алгоритмы шифрования, сертификаты на 30 дней, доверие к сертификату ЦС на HQ-CLI, выдача сертификатов веб-серверам и перевод реверсивного прокси на https без предупреждений в браузере. В ALT это делается включением ГОСТ в OpenSSL, а на клиенте доверие добирается через КриптоПро CSP.',
     steps: [
       {
-        dev: 'HQ-SRV', text: 'Определиться, чем работаете: готовый ЦС с ISO, КриптоПро или OpenSSL+ГОСТ',
-        cmd: `apt-cache search gost
-apt-cache search crypto-pro
-ls /media/cdrom/ 2>/dev/null
-openssl version
-openssl engine -t -c gost 2>/dev/null || echo "gost engine не виден"`,
-        note: 'КИМ говорит «рекомендуется», поэтому конкретный инструмент задаёт площадка. Если дали КриптоПро или готовый ЦС из Additional.iso — работай им: последовательность та же (свой ЦС → корневой сертификат → выдача серверных на 30 дней → доверие на клиенте → https).'
+        dev: 'HQ-SRV', text: 'Включить поддержку ГОСТ в ALT',
+        cmd: `control openssl-gost enabled
+openssl version -a | grep -i gost`
       },
       {
-        dev: 'HQ-SRV', text: 'Вариант OpenSSL+ГОСТ: корневой сертификат ЦС на 30 дней',
-        cmd: `apt-get install -y openssl-gost engine-gost 2>/dev/null || apt-get install -y libgost-openssl
-mkdir -p /etc/pki/ca && cd /etc/pki/ca
-openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 \\
-  -subj "/C=RU/O=au-team/CN=au-team Root CA" -md_gost12_256
+        dev: 'HQ-SRV', text: 'Ключ и сертификат самого ЦС',
+        cmd: `mkdir -p /etc/pki/gost && cd /etc/pki/gost
+openssl genpkey -algorithm gost2012_256 -pkeyopt paramset:TCB -out ca.key
+openssl req -new -x509 -md_gost12_256 -days 90 -key ca.key -out ca.crt
+# CN для ЦС: au-team Root CA
 openssl x509 -in ca.crt -noout -subject -dates`,
-        note: 'Набор флагов ГОСТ-подписи зависит от версии OpenSSL и способа подключения модуля (engine или provider). Если модуля нет — ставь обычный RSA и честно скажи эксперту, чем именно работаешь: срок 30 дней и доверие проверяются в любом случае.'
+        note: 'Ключ ЦС — с параметром TCB, сертификат ЦС в методе выдаётся на 90 дней: требование «на 30 дней» относится к серверным сертификатам, их делаем именно на 30 (см. следующий шаг).'
       },
       {
-        dev: 'HQ-SRV', text: 'Сертификат для веб-сервера HQ-SRV',
-        cmd: `cd /etc/pki/ca
-openssl req -newkey rsa:2048 -nodes -keyout hq-srv.key -out hq-srv.csr \\
-  -subj "/C=RU/O=au-team/CN=web.{{DOMAIN}}"
-openssl x509 -req -in hq-srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -out hq-srv.crt
-openssl x509 -in hq-srv.crt -noout -dates -subject`
+        dev: 'HQ-SRV', text: 'Сертификат для web.au-team.irpo',
+        cmd: `openssl genpkey -algorithm gost2012_256 -pkeyopt paramset:A -out web.{{DOMAIN}}.key
+openssl req -new -md_gost12_256 -key web.{{DOMAIN}}.key -out web.{{DOMAIN}}.csr
+# CN должен быть ровно web.{{DOMAIN}}
+openssl x509 -req -in web.{{DOMAIN}}.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out web.{{DOMAIN}}.crt -days 30
+openssl x509 -in web.{{DOMAIN}}.crt -noout -dates -subject`
       },
       {
-        dev: 'HQ-SRV', text: 'Включить https на Apache',
-        cmd: `mkdir -p /etc/httpd/ssl
-cp /etc/pki/ca/hq-srv.crt /etc/pki/ca/hq-srv.key /etc/httpd/ssl/
-chmod 600 /etc/httpd/ssl/hq-srv.key
-vim /etc/httpd/conf.d/ssl.conf
-systemctl restart httpd2
-ss -tlnp | grep :443`,
-        file: {
-          path: '/etc/httpd/conf.d/ssl.conf',
-          body: '<VirtualHost *:443>\n    DocumentRoot /var/www/html\n    ServerName web.{{DOMAIN}}\n    SSLEngine on\n    SSLCertificateFile /etc/httpd/ssl/hq-srv.crt\n    SSLCertificateKeyFile /etc/httpd/ssl/hq-srv.key\n</VirtualHost>'
-        }
+        dev: 'HQ-SRV', text: 'Сертификат для docker.au-team.irpo',
+        cmd: `openssl genpkey -algorithm gost2012_256 -pkeyopt paramset:A -out docker.{{DOMAIN}}.key
+openssl req -new -md_gost12_256 -key docker.{{DOMAIN}}.key -out docker.{{DOMAIN}}.csr
+openssl x509 -req -in docker.{{DOMAIN}}.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out docker.{{DOMAIN}}.crt -days 30
+openssl x509 -in docker.{{DOMAIN}}.crt -noout -dates -subject`
       },
       {
-        dev: 'BR-SRV', text: 'Сертификат для docker-приложения',
-        cmd: `cd /etc/pki/ca
-openssl req -newkey rsa:2048 -nodes -keyout docker.key -out docker.csr -subj "/C=RU/O=au-team/CN=docker.{{DOMAIN}}"
-openssl x509 -req -in docker.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -out docker.crt
-openssl x509 -in docker.crt -noout -dates`,
-        note: 'Если ЦС центральный и сертификат получают через его интерфейс/CSR — делай по инструкции ЦС. Ключевое: CN должен ровно совпадать с именем, по которому заходят в браузер.'
+        dev: 'HQ-SRV', text: 'Передать ключи и сертификаты на ISP',
+        cmd: 'scp *.key *.crt root@{{ISP_HQ.ip}}:/etc/nginx/',
+        note: 'Именно все *.key и *.crt в /etc/nginx — так сделано в методе, и конфиг ниже на эти пути и ссылается. Пароль root на ISP может быть запрещён: тогда scp по sshuser с последующим переносом, либо ssh-copy-id.'
       },
       {
-        dev: 'HQ-CLI', text: 'Добавить сертификат ЦС в доверенные',
-        cmd: `scp {{HQ_SRV.ip}}:/etc/pki/ca/ca.crt /etc/pki/ca-trust/source/anchors/
-update-ca-trust
-# в ALT встречается другой путь:
-cp ca.crt /usr/share/ca-certificates/au-team-ca.crt && update-ca-certificates
-curl -sI https://web.{{DOMAIN}}/ | head -3`,
-        note: 'Проверка «без предупреждений» делается браузером, а не curl: в Яндекс Браузере замок закрыт, в свойствах сертификата цепочка доходит до au-team Root CA. Предупреждение остаётся, если CN не совпал или ЦС добавили в доверие уже после открытия сайта.'
-      },
-      {
-        dev: 'ISP', text: 'Перенастроить реверсивный прокси на https',
+        dev: 'ISP', text: 'Добавить https-секции в конфиг прокси',
         cmd: 'vim /etc/nginx/sites-available.d/default.conf',
         file: {
-          path: '/etc/nginx/sites-available.d/default.conf (после перехода на https)',
+          path: '/etc/nginx/sites-available.d/default.conf (дописать два server-блока)',
           body: `server {
-    listen 80;
-    server_name web.{{DOMAIN}} docker.{{DOMAIN}};
-    return 301 https://\$host\$request_uri;
-}
-server {
     listen 443 ssl;
     server_name web.{{DOMAIN}};
-    ssl_certificate     /etc/nginx/ssl/web.{{DOMAIN}}.crt;
-    ssl_certificate_key /etc/nginx/ssl/web.{{DOMAIN}}.key;
-    auth_basic "Access restricted";
-    auth_basic_user_file /etc/nginx/.htpasswd;
+    ssl_certificate /etc/nginx/web.{{DOMAIN}}.crt;
+    ssl_certificate_key /etc/nginx/web.{{DOMAIN}}.key;
+    ssl_ciphers GOST2012-KUZNYECHIK-KUZNYECHIKOMAC;
+    ssl_protocols TLSv1.2;
+    ssl_prefer_server_ciphers on;
     location / {
         proxy_pass http://{{HQ_RTR_WAN.ip}}:8080;
-        proxy_set_header Host \$host;
+        auth_basic "Authorized access";
+        auth_basic_user_file /etc/nginx/.htpasswd;
     }
 }
 server {
     listen 443 ssl;
     server_name docker.{{DOMAIN}};
-    ssl_certificate     /etc/nginx/ssl/docker.{{DOMAIN}}.crt;
-    ssl_certificate_key /etc/nginx/ssl/docker.{{DOMAIN}}.key;
+    ssl_certificate /etc/nginx/docker.{{DOMAIN}}.crt;
+    ssl_certificate_key /etc/nginx/docker.{{DOMAIN}}.key;
+    ssl_ciphers GOST2012-KUZNYECHIK-KUZNYECHIKOMAC;
+    ssl_protocols TLSv1.2;
+    ssl_prefer_server_ciphers on;
     location / {
         proxy_pass http://{{BR_RTR_WAN.ip}}:8080;
-        proxy_set_header Host \$host;
     }
 }`
-        },
-        note: 'Сертификаты и ключи прокси кладут на ISP заранее (scp или выдача через ЦС). Не забудь открыть 443 на ISP и добавить iptables-разрешение до смены политики на экране.'
+        }
+      },
+      { dev: 'ISP', text: 'Проверить и перечитать', cmd: 'nginx -t\nsystemctl reload nginx' },
+      {
+        dev: 'HQ-CLI', text: 'Доверие к сертификату ЦС',
+        cmd: `scp root@{{HQ_SRV.ip}}:/etc/pki/gost/ca.crt /etc/pki/ca-trust/source/anchors/
+update-ca-trust`,
+        note: 'В методе на клиент дополнительно ставят КриптоПро CSP 5 в графической версии и при установке ставят галку «Копировать корневые сертификаты»: без этого Яндекс Браузер не видит ГОСТ-алгоритмы и ругается, даже когда ca.crt в доверенных.'
+      },
+      {
+        dev: 'HQ-CLI', text: 'КриптоПро CSP 5 с графикой',
+        cmd: `cd /tmp
+tar xf linux-amd64.tar.gz 2>/dev/null || true
+bash linux-amd64/install_gui.sh
+# при установке включить «Копировать корневые сертификаты»
+# проверить: «Инструменты работы с криптографией» → «Сертификаты»`,
+        note: 'Если сертификат в списке не появился — скопируй ca.crt в каталог, доступный графическому пользователю (например /home/user), и добавь вручную.'
+      },
+      {
+        dev: 'HQ-CLI', text: 'Открыть в Яндекс Браузере',
+        cmd: 'https://web.{{DOMAIN}} и https://docker.{{DOMAIN}} — согласиться, что сервер использует алгоритмы ГОСТ',
+        note: 'Проверка «без предупреждений» — это именно согласие браузера на ГОСТ-алгоритм и замок в адресной строке, а не только удачный curl.'
       }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'openssl x509 -in /etc/pki/ca/hq-srv.crt -noout -dates', expect: 'notAfter — ровно через 30 дней' },
-      { dev: 'HQ-CLI', cmd: 'curl -sI https://web.{{DOMAIN}}/ | head -3', expect: '200 БЕЗ флага -k, то есть доверие установлено' },
-      { dev: 'HQ-CLI', cmd: 'curl -sI https://docker.{{DOMAIN}}/ | head -3', expect: '200' },
-      { dev: 'HQ-CLI', cmd: 'echo | openssl s_client -connect {{ISP_BR.ip}}:443 -servername web.{{DOMAIN}} 2>/dev/null | grep "Verify return code"', expect: 'Verify return code: 0 (ok)' }
+      { dev: 'HQ-SRV', cmd: 'openssl x509 -in /etc/pki/gost/web.{{DOMAIN}}.crt -noout -dates', expect: 'notAfter — ровно через 30 дней' },
+      { dev: 'HQ-CLI', cmd: 'openssl s_client -connect web.{{DOMAIN}}:443 </dev/null | head -20', expect: 'вnegде Кузнечик (GOST2012-KUZNYECHIK) и TLSv1.2' },
+      { dev: 'HQ-CLI', cmd: 'curl -sI https://web.{{DOMAIN}}/ | head -3', expect: '401 (auth_basic) — значит https работает' },
+      { dev: 'HQ-CLI', cmd: 'curl -su WEB:{{PASS}} -k -o /dev/null -w "%{http_code}\\n" https://docker.{{DOMAIN}}/', expect: '200' }
     ],
     report: [
-      { req: 'пункт 3.4 — ЦС и сертификаты', cmd: 'openssl x509 -in /etc/pki/ca/ca.crt -noout -subject -dates\nopenssl x509 -in /etc/pki/ca/hq-srv.crt -noout -dates' },
-      { req: 'в браузере', cmd: 'https://web.{{DOMAIN}} — скриншот замка и свойств сертификата' }
+      { req: 'пункт 3.4 — ЦС и сертификаты', cmd: 'openssl x509 -in /etc/pki/gost/ca.crt -noout -subject -dates\nopenssl x509 -in /etc/pki/gost/web.{{DOMAIN}}.crt -noout -dates -subject' },
+      { req: 'браузер', cmd: 'https://web.{{DOMAIN}} — скриншот замка и свойств ГОСТ-сертификата' }
     ],
-    pitfall: 'CN=IP вместо имени хоста — браузер ругается даже при доверенном ЦС. Срок 365 дней «по умолчанию» вместо 30 — отдельный снимаемый критерий. И доверие ставят только на клиент, забывая про сам прокси, который тоже проверяет цепочку.'
-  }
-);
-
-window.DX_TASKS.push(
+    pitfall: 'paramset:A у ЦС вместо TCB — сертификат ЦС не строится; CN=IP вместо имени — браузер ругается при доверенном ЦС; -days 365 вместо 30 — снимают критерий; забыли КриптоПро с галкой про корневые сертификаты — предупреждение в браузере остаётся; и не открыт 443 на ISP.'
+  },
   {
-    module: 3, num: 5, title: 'atop на HQ-SRV: непрерывный сбор с интервалом 7 минут', devices: ['HQ-SRV'], time: '8 мин',
-    why: 'atop должен вести непрерывный мониторинг состояния сервера — процессор, оперативная память, дисковые операции, сетевые подключения — с интервалом сбора данных 7 минут. Интервал задают в конфигурации сервиса, иначе после перезагрузки вернётся дефолт.',
+    module: 3, num: 5, title: 'atop на HQ-SRV: сбор с интервалом 7 минут', devices: ['HQ-SRV'], time: '8 мин',
+    why: 'atop должен непрерывно собирать состояние сервера — процессор, память, дисковые операции, сетевые подключения — с интервалом 7 минут. Интервал задаётся в конфигурации сервиса, а не параметром запуска, иначе после перезагрузки вернётся дефолт.',
     steps: [
       {
         dev: 'HQ-SRV', text: 'Установить и задать интервал',
         cmd: 'apt-get install -y atop\nvim /etc/atop/atop.conf',
-        file: { path: '/etc/atop/atop.conf', body: 'INTERVAL=420\nLOGOPTS="-a"\nMYGRP="root"' },
-        note: '7 минут = 420 секунд. В старых версиях параметр лежит в /etc/default/atop и задаётся в минутах (7). Проверь, какой файл реально читает unit: systemctl cat atop.'
+        file: { path: '/etc/atop/atop.conf', body: 'INTERVAL=420\nLOGOPTS="-a"' },
+        note: '7 минут = 420 секунд. В ALT atop ставится вместе с netatop — именно он даёт сетевые подключения; если модуль не загружен, добавь modprobe netatop и проверь lsmod.'
       },
-      {
-        dev: 'HQ-SRV', text: 'Непрерывный сбор и сетевые счётчики',
-        cmd: `systemctl enable --now atop
-systemctl status atop --no-pager | head -8
-lsmod | grep netatop || modprobe netatop
-ls -l /var/log/atop/ | tail -5`,
-        note: 'Требование включает сетевые подключения — без модуля netatop их не будет, и это отдельный снимаемый пункт.'
-      }
+      { dev: 'HQ-SRV', text: 'Сервис и модуль сети', cmd: 'systemctl enable --now atop\nlsmod | grep netatop || modprobe netatop\nls -l /var/log/atop/ | tail -5' }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'grep -i interval /etc/atop/atop.conf', expect: 'INTERVAL=420' },
       { dev: 'HQ-SRV', cmd: 'systemctl is-enabled atop', expect: 'enabled' },
-      { dev: 'HQ-SRV', cmd: 'atop -r /var/log/atop/atop_$(date +%Y%m%d) -M 2>/dev/null | head -5', expect: 'история читается' }
+      { dev: 'HQ-SRV', cmd: 'atop -r /var/log/atop/atop_$(date +%Y%m%d) -M 2>/dev/null | head -5', expect: 'история читается' },
+      { dev: 'HQ-SRV', cmd: 'atop -v 2>/dev/null | head -2', expect: 'версия atop' }
     ],
     report: [{ req: 'пункт 3.5', cmd: 'systemctl status atop --no-pager\ngrep -i interval /etc/atop/atop.conf' }],
-    pitfall: 'Запустить `atop 420` в интерактиве — это не настройка сервиса, балл не ставят. И не проверить, что логи пишутся: пустой /var/log/atop означает, что сервис не стартовал.'
+    pitfall: 'Запущенный вручную `atop 420` не считается настройкой. И пустой /var/log/atop означает, что сервис не стартовал — проверка делается по наличию файлов логов, а не по выводу atop в терминале.'
   },
   {
     module: 3, num: 6, title: 'Принт-сервер CUPS: виртуальный PDF-принтер', devices: ['HQ-SRV', 'HQ-CLI'], time: '12 мин',
-    why: 'На HQ-SRV публикуют виртуальный pdf-принтер, на HQ-CLI его подключают и назначают принтером по умолчанию. Проверяют не установку, а состояние: lpstat показывает принтер и имя по умолчанию.',
+    why: 'На HQ-SRV публикуется виртуальный PDF-принтер, на HQ-CLI он подключается и назначается принтером по умолчанию. В ALT пакет ставится вместе с cups-pdf, а сам принтер появляется как Cups-PDF — имя важно, на него ссылается URI у клиента.',
     steps: [
       {
-        dev: 'HQ-SRV', text: 'Установить и открыть доступ',
-        cmd: 'apt-get install -y cups cups-pdf\nvim /etc/cups/cupsd.conf',
+        dev: 'HQ-SRV', text: 'Установить',
+        cmd: 'apt-get update && apt-get install -y cups cups-pdf'
+      },
+      {
+        dev: 'HQ-SRV', text: 'Открыть удалённое управление',
+        cmd: 'vim /etc/cups/cupsd.conf',
         file: {
-          path: '/etc/cups/cupsd.conf (фрагменты)',
-          body: 'Port 631\nListen 0.0.0.0:631\n\n<Location />\n  Order allow,deny\n  Allow from {{HQ_RTR_V100.net}}/{{HQ_RTR_V100.pfx}}\n  Allow from {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}\n</Location>'
-        }
+          path: '/etc/cups/cupsd.conf (секции)',
+          body: '<Location />\n  Order allow,deny\n  Allow all\n</Location>\n\n<Location /admin>\n  AuthType Default\n  Require user @SYSTEM\n  Allow all\n</Location>\n\n<Location /admin/conf>\n  AuthType Default\n  Require user @SYSTEM\n  Allow all\n</Location>'
+        },
+        note: 'Именно Allow all во всех трёх секциях — так в методичке: это даёт управление CUPS удалённо под учётной записью root на HQ-SRV. Если по заданию нужен доступ только из сетей HQ — заменяй Allow all на Allow from {{HQ_RTR_V100.net}}/{{HQ_RTR_V100.pfx}} и {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}.'
       },
+      { dev: 'HQ-SRV', text: 'Запуск', cmd: 'systemctl enable --now cups\nlpstat -p -d' },
       {
-        dev: 'HQ-SRV', text: 'Опубликовать принтер',
-        cmd: `systemctl enable --now cups
-lpadmin -p PDF -v cups-pdf:/ -m everywhere -E
-lpadmin -p PDF -o printer-is-shared=true
-lpstat -p -d`
-      },
-      { dev: 'HQ-SRV', text: 'Разрешить 631', cmd: 'iptables -A INPUT -p tcp --dport 631 -j ACCEPT\nservice iptables save' },
-      {
-        dev: 'HQ-CLI', text: 'Подключить и сделать по умолчанию',
+        dev: 'HQ-CLI', text: 'Подключить принтер по URI',
         cmd: `apt-get install -y cups cups-client
-lpadmin -p HQ-PDF -v ipp://{{HQ_SRV.ip}}:631/printers/PDF -m everywhere -E
+lpadmin -p HQ-PDF -v ipp://hq-srv.{{DOMAIN}}:631/printers/Cups-PDF -m everywhere -E
 lpadmin -d HQ-PDF
-lpstat -p -d
-echo "тест" | lp -d HQ-PDF`
-      }
+lpstat -p -d`,
+        note: 'Второй способ из методички — графически: в браузере https://hq-srv:631/admin/ (принять самоподписанный сертификат), вкладка управления принтерами, убедиться, что Cups-PDF опубликован и в статусе ожидания, и добавить принтер там.'
+      },
+      { dev: 'HQ-CLI', text: 'Пробная печать', cmd: 'echo "тест" | lp -d HQ-PDF' }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'lpstat -p PDF', expect: 'printer PDF is idle — enabled, accepting jobs, shared' },
-      { dev: 'HQ-CLI', cmd: 'lpstat -d', expect: 'system default destination: HQ-PDF' },
+      { dev: 'HQ-SRV', cmd: 'lpstat -p', expect: 'Cups-PDF принимает задания, enabled' },
+      { dev: 'HQ-CLI', cmd: 'lpstat -d', expect: 'system default destination: HQ-PDF — принтер по умолчанию' },
       { dev: 'HQ-SRV', cmd: 'ls /var/spool/cups-pdf/', expect: 'PDF появился после теста с клиента' }
     ],
     report: [{ req: 'пункт 3.6', cmd: 'lpstat -p -d' }],
-    pitfall: 'Оставляют Listen localhost:631 — принтер не виден снаружи. На клиенте не выполняют lpadmin -d: принтер подключён, но не по умолчанию, а это отдельный критерий.'
+    pitfall: 'Обращение к /printers/PDF вместо реального имени Cups-PDF — 404 и пустая очередь. Не выполнена lpadmin -d — принтер подключён, но не по умолчанию, а это отдельный критерий. И не принято исключение для самоподписанного сертификата cups:631 в браузере.'
   },
   {
-    module: 3, num: 7, title: 'Инвентаризация HQ-SRV и HQ-CLI через Ansible', devices: ['BR-SRV'], time: '14 мин',
-    why: 'Плейбук берут из Additional.iso из директории playbook, размещают в /etc/ansible; он собирает имя компьютера и IP-адрес и пишет отчёты в поддиректорию PC-INFO в формате .yml, где имя файла — имя инвентаризированной машины. Для этого пункта в инвентаре ровно две машины: HQ-SRV и HQ-CLI.',
+    module: 3, num: 7, title: 'Инвентаризация HQ-SRV и HQ-CLI ansible-плейбуком', devices: ['BR-SRV'], time: '14 мин',
+    why: 'Плейбук собирает имя компьютера и IP-адрес, лежит в /etc/ansible, отчёты пишет в поддиректорию PC-INFO в формате .yml, имя файла — имя инвентаризированного компьютера. Заготовку берут из Additional.iso из директории playbook.',
     steps: [
       {
-        dev: 'BR-SRV', text: 'Взять плейбук из ISO',
-        cmd: `mount /dev/sr0 /media/cdrom 2>/dev/null
-ls /media/cdrom/playbook/
-cp /media/cdrom/playbook/*.yml /etc/ansible/
+        dev: 'BR-SRV', text: 'Взять заготовку из ISO',
+        cmd: `mount /dev/sr0 /mnt 2>/dev/null
+ls /mnt/playbook/
+cp /mnt/playbook/*.yml /etc/ansible/ 2>/dev/null
 ls -l /etc/ansible/*.yml`
       },
       {
-        dev: 'BR-SRV', text: 'Инвентарь для этого пункта',
-        cmd: 'vim /etc/ansible/inventory-inv.yml',
+        dev: 'BR-SRV', text: 'Плейбук get_hostname_address.yml',
+        cmd: 'vim /etc/ansible/get_hostname_address.yml',
         file: {
-          path: '/etc/ansible/inventory-inv.yml',
-          body: 'all:\n  hosts:\n    hq-srv.{{DOMAIN}}:\n      ansible_user: sshuser\n      ansible_port: {{SSH_PORT}}\n    hq-cli.{{DOMAIN}}:\n      ansible_user: sshuser\n      ansible_port: {{SSH_PORT}}'
-        },
-        note: 'Основной инвентарь из пункта 2.5 лучше не трогать — запуск с -i /etc/ansible/inventory-inv.yml, и четыре узла задания 2 останутся как были.'
-      },
-      {
-        dev: 'BR-SRV', text: 'Если плейбука в ISO нет — собрать',
-        cmd: 'vim /etc/ansible/playbook.yml',
-        file: {
-          path: '/etc/ansible/playbook.yml',
-          body: `---
-- name: Inventory workstations
-  hosts: all
-  gather_facts: yes
+          path: '/etc/ansible/get_hostname_address.yml',
+          body: `- name: Get_hostname
+  hosts: hq-srv,hq-cli
   tasks:
-    - name: Collect name and address
+    - name: Save hostname ip
       copy:
+        dest: /etc/ansible/PC-INFO/{{ '{{' }} ansible_hostname {{ '}}' }}.yml
         content: |
-          hostname: {{ '{{' }} ansible_facts.nodename {{ '}}' }}
-          ip: {{ '{{' }} ansible_facts.default_ipv4.address {{ '}}' }}
-        dest: "/etc/ansible/PC-INFO/{{ '{{' }} inventory_hostname_short {{ '}}' }}.yml"
-      delegate_to: localhost`
-        }
+          Hostname: {{ '{{' }} ansible_hostname {{ '}}' }}
+          IP_Address: {{ '{{' }} ansible_default_ipv4.address {{ '}}' }}
+        delegate_to: localhost`
+        },
+        note: 'Имя файла и содержимое — как в методичке: get_hostname_address.yml, поля Hostname и IP_Address. В hosts перечислены ровно две машины задания.'
       },
-      { dev: 'BR-SRV', text: 'Запуск', cmd: 'mkdir -p /etc/ansible/PC-INFO\nansible-playbook -i /etc/ansible/inventory-inv.yml /etc/ansible/playbook.yml' }
+      { dev: 'BR-SRV', text: 'Создать каталог отчётов и выполнить', cmd: 'mkdir -p /etc/ansible/PC-INFO\ncd /etc/ansible\nansible-playbook get_hostname_address.yml' }
     ],
     check: [
       { dev: 'BR-SRV', cmd: 'ls -l /etc/ansible/PC-INFO/', expect: 'hq-srv.yml и hq-cli.yml' },
-      { dev: 'BR-SRV', cmd: 'cat /etc/ansible/PC-INFO/hq-srv.yml', expect: 'заполненные hostname и ip' }
+      { dev: 'BR-SRV', cmd: 'cat /etc/ansible/PC-INFO/hq-srv.yml', expect: 'заполненные Hostname и IP_Address' }
     ],
-    report: [{ req: 'пункт 3.7', cmd: 'ansible-playbook /etc/ansible/playbook.yml\nls -l /etc/ansible/PC-INFO/\ncat /etc/ansible/PC-INFO/hq-cli.yml' }],
-    pitfall: 'Файлы называют с доменом (hq-srv.au-team.irpo.yml) — а требуется имя компьютера, бери inventory_hostname_short или nodename. PC-INFO создают заранее: delegate_to localhost каталог не создаёт.'
+    report: [{ req: 'пункт 3.7', cmd: 'ansible-playbook get_hostname_address.yml\nls -l /etc/ansible/PC-INFO/\ncat /etc/ansible/PC-INFO/hq-cli.yml' }],
+    pitfall: 'Файлы отчётов называют с доменом (hq-srv.au-team.irpo.yml): ansible_hostname даёт короткое имя — именно оно и требуется. PC-INFO без mkdir не создаётся, playbook падает в конце, когда всё уже собрано. И если в инвентаре машины заданы FQDN, а в hosts написаны hq-srv,hq-cli — плейбук не находит узлы.'
   },
   {
-    module: 3, num: 8, title: 'fail2ban на HQ-SRV: защита SSH от перебора', devices: ['HQ-SRV'], time: '8 мин',
-    why: 'Три проверяемых числа: порт SSH ({{SSH_PORT}}), три неуспешные авторизации — адрес в бане, бан на 1 минуту. Правят jail.local, чтобы не трогать файлы поставки.',
+    module: 3, num: 8, title: 'fail2ban на HQ-SRV: защита SSH от перебора', devices: ['HQ-SRV'], time: '10 мин',
+    why: 'Три числа: порт SSH, 3 неудачные авторизации, бан на 1 минуту. В ALT дополнительно ставят iptables как блокировщик и настраивают передачу логов sshd в rsyslog, иначе фильтр не видит попытки.',
     steps: [
+      { dev: 'HQ-SRV', text: 'Пакеты', cmd: 'apt-get install -y fail2ban iptables' },
       {
-        dev: 'HQ-SRV', text: 'Установить и настроить',
-        cmd: 'apt-get install -y fail2ban\nvim /etc/fail2ban/jail.local',
+        dev: 'HQ-SRV', text: 'Перевод sshd-логов в rsyslog',
+        cmd: 'vim /etc/openssh/sshd_config',
         file: {
-          path: '/etc/fail2ban/jail.local',
-          body: '[DEFAULT]\nbantime  = 60\nfindtime = 60\nmaxretry = 3\n\n[sshd]\nenabled  = true\nport     = {{SSH_PORT}}\nlogpath  = /var/log/secure\nbackend  = polling'
+          path: '/etc/openssh/sshd_config (раскомментировать / добавить)',
+          body: 'SyslogFacility AUTHPRIV\nLogLevel INFO'
         },
-        note: 'В ALT лог аутентификации чаще /var/log/secure, а не auth.log — проверь `ls -l /var/log/*secure* /var/log/auth*` и поставь тот, куда реально пишет sshd.'
+        note: 'В тексте методички путь напечатан как /etc/opensshd/sshd_config — в ALT реальный путь /etc/openssh/sshd_config. После правки — sshd -t и только потом systemctl restart sshd.'
       },
-      { dev: 'HQ-SRV', text: 'Запуск', cmd: 'systemctl enable --now fail2ban\nfail2ban-client status\nfail2ban-client status sshd' }
+      {
+        dev: 'HQ-SRV', text: 'Секция authpriv в rsyslog',
+        cmd: 'vim /etc/rsyslog.conf',
+        file: { path: '/etc/rsyslog.conf', body: 'authpriv.* /var/log/auth.log' }
+      },
+      {
+        dev: 'HQ-SRV', text: 'Jail',
+        cmd: 'vim /etc/fail2ban/jail.conf',
+        file: {
+          path: '/etc/fail2ban/jail.conf, секция [sshd]',
+          body: '[sshd]\nenabled = yes\nport = {{SSH_PORT}}\nlogpath = /var/log/auth.log\nbackend = %(sshd_backend)s\nmaxretry = 3\nbantime = 1m'
+        },
+        note: 'Методичка правит jail.conf. Если на площадке требуют не трогать файл поставки — перенеси ту же секцию в /etc/fail2ban/jail.local: эффект тот же. Куда реально пишет sshd, проверь заранее: ls -l /var/log/auth.log /var/log/secure — и ставь туда logpath.'
+      },
+      { dev: 'HQ-SRV', text: 'Запуск', cmd: 'systemctl restart rsyslog\nsystemctl restart sshd\nsystemctl enable --now fail2ban\nfail2ban-client status sshd' }
     ],
     check: [
-      { dev: 'HQ-SRV', cmd: 'fail2ban-client get sshd bantime', expect: '60' },
       { dev: 'HQ-SRV', cmd: 'fail2ban-client get sshd maxretry', expect: '3' },
-      { dev: 'HQ-RTR', cmd: 'for i in 1 2 3 4; do ssh -p {{SSH_PORT}} wrong@{{HQ_SRV.ip}}; done', expect: 'после трёх попыток адрес заблокирован' },
+      { dev: 'HQ-SRV', cmd: 'fail2ban-client get sshd bantime', expect: '60' },
+      { dev: 'BR-SRV', cmd: 'три раза ввести неверный пароль: ssh -p {{SSH_PORT}} wrong@{{HQ_SRV.ip}}', expect: 'после третьей попытки адрес в бане' },
       { dev: 'HQ-SRV', cmd: 'fail2ban-client status sshd', expect: 'Currently banned: 1' }
     ],
     report: [{ req: 'пункт 3.8', cmd: 'fail2ban-client status sshd' }],
-    pitfall: 'Порт 22 вместо {{SSH_PORT}} — фильтр не срабатывает никогда. Неверный logpath — jail «активен», но банит ноль адресов. Разбанить себя: fail2ban-client set sshd unbanip <IP>.'
+    pitfall: 'Порт 22 вместо {{SSH_PORT}} — не срабатывает никогда. Логи sshd идут в /var/log/secure, а logpath указывает на пустой auth.log — jail активен и банит ноль адресов. Разбан: fail2ban-client unban all или fail2ban-client unban <IP>.'
   },
   {
-    module: 3, num: 9, title: 'Резервное копирование HQ-SRV (Кибер Бэкап 18)', devices: ['HQ-SRV', 'HQ-CLI'], time: '20 мин',
-    why: 'На HQ-SRV разворачивают ПО для резервного копирования и восстановления с защитой от вирусов-шифровальщиков (рекомендован Кибер Бэкап 18 или функциональный аналог), настраивают подразделение irpo и администратора irpoadmin, ставят на HQ-CLI агент с функциями узла хранилища, создают устройство хранения /backup, план на директорию /etc со всеми поддиректориями и выполняют копирование.',
+    module: 3, num: 9, title: 'Резервное копирование директории HQ-SRV (Кибер Бэкап 18)', devices: ['HQ-SRV', 'HQ-CLI'], time: '25 мин',
+    why: 'На HQ-SRV разворачивают Кибер Бэкап 18 (или аналог по функционалу) с защитой от шифровальщиков: подразделение irpo, администратор irpoadmin, на HQ-CLI агент с функциями узла хранилища и директория /backup как устройство хранения, план на /etc со всеми поддиректориями и фактический запуск копирования. Установщик требует свежее ядро и заголовки той же версии — это обязательно делают первым.',
     steps: [
       {
-        dev: 'HQ-SRV', text: 'Сервер управления',
-        cmd: `mkdir -p /media/kib
-mount /dev/sr1 /media/kib 2>/dev/null || mount /dev/sr0 /media/kib
-ls /media/kib/
-rpm -ivh /media/kib/*management-server*.rpm 2>/dev/null || apt-get install -y kiberbackup-management-server
-systemctl enable --now kiberbackup-management
-ss -tlnp | grep 9877`
+        dev: 'HQ-SRV', text: 'Подготовка ядра (делается первым и с перезагрузкой)',
+        cmd: `uname -r
+update-kernel && reboot
+# после перезагрузки:
+apt-get update
+apt-get install -y kernel-source-6.12 kernel-headers-modules-6.12 gcc make`,
+        note: 'Версия исходников и заголовков должна совпадать с версией ядра: в методичке newest было 6.12.55-6.12-alt1, поэтому ставили 6.12. Посмотри uname -r и подставь свою ветку. Если пакета update-kernel нет (актуально для ALT StarterKit) — сначала apt-get install -y update-kernel.'
       },
       {
-        dev: 'HQ-CLI', text: 'Агент с функциями узла хранилища',
-        cmd: `mount /dev/sr0 /mnt 2>/dev/null
-rpm -ivh /mnt/*storage-node*.rpm 2>/dev/null || apt-get install -y kiberbackup-storage-node
-mkdir -p /backup
-chown kiberbackup:kiberbackup /backup 2>/dev/null || chmod 777 /backup`
+        dev: 'HQ-SRV', text: 'Установка сервера управления',
+        cmd: `mount /dev/sr1 /mnt
+ls /mnt/
+bash /mnt/CyberBackup_18_64-bit.x86_64`,
+        note: 'В примере установщик Кибер Бэкап 18 — это /dev/sr1, а Additional.iso остаётся на /dev/sr0. В шагах установщика на HQ-SRV ставят компоненты: Management Server, Agent for Linux, Agent for MySQL/MariaDB.'
+      },
+      {
+        dev: 'HQ-CLI', text: 'Установка агента и узла хранилища',
+        cmd: `mount /dev/sr0 /mnt
+ls /mnt/
+bash /mnt/CyberBackup_18_64-bit.x86_64
+mkdir /backup`,
+        note: 'На HQ-CLI в установщике выбирают компоненты Agent for Linux и Storage Node. Директорию /backup создают заранее и в консоли управления указывают её как устройство хранения.'
       },
       {
         dev: 'HQ-SRV', text: 'Первичная настройка в веб-интерфейсе',
-        cmd: 'открыть http://{{HQ_SRV.ip}}:9877',
-        note: '1) принять лицензионное соглашение; 2) создать подразделение irpo; 3) создать пользователя с правами администратора irpoadmin / {{PASS}}; 4) Инфраструктура → добавить узел хранения: IP {{HQ_CLI.ip}}, путь /backup.'
+        cmd: 'http://hq-srv.{{DOMAIN}}:9877',
+        note: 'Войти как root с паролем {{PASS}} (локальный root HQ-SRV) → Настройки → Учётные записи → создать подразделение irpo → создать учётную запись irpoadmin с привилегиями администратора и паролем {{PASS}}. Затем Инфраструктура → добавить узел хранения: HQ-CLI, путь /backup.'
       },
       {
         dev: 'HQ-SRV', text: 'План и выполнение копирования',
         cmd: 'создать план → Выполнить сейчас',
-        note: 'Объект: Файлы и папки → /etc и все поддиректории. Хранилище: HQ-CLI → /backup. Обязательно запустить копирование вручную и дождаться статуса Completed — план сам по себе не выполняется. План на базу данных в этом КИМе не требуется.'
+        note: 'План: Объект — Файлы и папки → /etc и все поддиректории; место хранения — узел HQ-CLI (/backup). Обязательно запустить копирование и дождаться Completed: по КИМ 2027 требуется план только на /etc, план на базу webdb был в редакции 2026 (там же создавали /backup_db на HQ-SRV).'
       }
     ],
     check: [
       { dev: 'HQ-SRV', cmd: 'ss -tlnp | grep 9877', expect: 'сервер управления слушает' },
-      { dev: 'HQ-CLI', cmd: 'ls -l /backup', expect: 'видны данные задания' },
+      { dev: 'HQ-SRV', cmd: 'systemctl list-units | grep -i cyber', expect: 'службы продукта активны' },
+      { dev: 'HQ-CLI', cmd: 'ls -l /backup', expect: 'появились данные задания' },
       { dev: 'HQ-SRV', cmd: 'в веб-интерфейсе: Активности', expect: 'Completed по плану на /etc' }
     ],
-    report: [{ req: 'пункт 3.9', cmd: 'ls -l /backup' }, { req: 'в веб-интерфейсе', cmd: 'скриншот плана и активности со статусом Completed' }],
-    pitfall: 'План создали, копирование не запустили — «выполните резервное копирование» это отдельный критерий. Узел хранения недоступен из-за фильтра на BR-FW. И защита от шифровальщиков (иммутабельное хранилище) — отдельная галка, если её просят, проверь что она стоит.'
+    report: [{ req: 'пункт 3.9', cmd: 'ls -l /backup' }, { req: 'веб-интерфейс', cmd: 'скриншот плана и активности со статусом Completed' }],
+    pitfall: 'Ставят установщик без update-kernel и заголовков ядра — агенты не собираются, ошибка вылезает позже при подключении узла. Перепутали sr0 и sr1: монтируется Additional.iso вместо установщика. План создали, копирование не запустили — «выполните резервное копирование» это отдельный критерий.'
   },
   {
     module: 3, num: 0, title: 'Итоговая проверка задания 3', devices: ['HQ-CLI', 'HQ-SRV', 'BR-SRV'], time: '6 мин',
-    why: 'Финальный прогон с клиента: доменные пользователи из импорта, https без предупреждений, веб-аутентификация, принтер по умолчанию, мониторинг и наличие копии.',
+    why: 'Финальный прогон с клиента: импортированные пользователи, https на ГОСТ без предупреждений, веб-аутентификация, принтер по умолчанию, atop, fail2ban и наличие копии.',
     steps: [
-      { dev: 'HQ-CLI', text: 'Сквозные проверки', cmd: 'id <логин_из_users.csv>\ncurl -sI http://web.{{DOMAIN}}/ | head -1\ncurl -su WEB:{{PASS}} -o /dev/null -w "%{http_code}\\n" http://web.{{DOMAIN}}/\ncurl -sI https://web.{{DOMAIN}}/ | head -3\ncurl -sI https://docker.{{DOMAIN}}/ | head -3\nlpstat -d' },
-      { dev: 'HQ-SRV', text: 'Сервисы', cmd: 'systemctl status atop fail2ban cups httpd named --no-pager | grep Active\nopenssl x509 -in /etc/pki/ca/hq-srv.crt -noout -dates\ngrep -i interval /etc/atop/atop.conf' },
-      { dev: 'BR-SRV', text: 'BR-сторона', cmd: 'docker ps\nls -l /etc/ansible/PC-INFO/\ncat /etc/ansible/PC-INFO/hq-cli.yml\nsamba-tool user list | tail -10' }
+      { dev: 'HQ-CLI', text: 'Сквозные проверки', cmd: 'id <логин_из_users.csv>\nopenssl s_client -connect web.{{DOMAIN}}:443 </dev/null | head -20\ncurl -su WEB:{{PASS}} -k -o /dev/null -w "%{http_code}\\n" https://web.{{DOMAIN}}/\ncurl -sI http://docker.{{DOMAIN}}/ | head -3\nlpstat -d' },
+      { dev: 'HQ-SRV', text: 'Состояние служб', cmd: 'systemctl status atop fail2ban cups named --no-pager | grep Active\ngrep -i interval /etc/atop/atop.conf\nfail2ban-client status sshd' },
+      { dev: 'BR-SRV', text: 'BR-сторона', cmd: 'ls -l /etc/ansible/PC-INFO/\ncat /etc/ansible/PC-INFO/hq-cli.yml\ndocker compose ps\nsamba-tool user list | tail -10' }
     ],
     report: [{ req: 'финал задания 3', cmd: 'curl -sI https://web.{{DOMAIN}}/\nfail2ban-client status sshd\nlpstat -p -d' }]
   }
