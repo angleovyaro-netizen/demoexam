@@ -78,7 +78,7 @@
       <button type="button" id="btnScriptDl">Скачать .sh</button>
     </div>
     <p class="desc" id="scriptInfo"></p>
-    <p class="desc"><b>Осторожно со скриптом роутеров.</b> В него попадает <code class="inl">iptables -P INPUT DROP</code> и <code class="inl">-P FORWARD DROP</code> из задания про межсетевой экран, а также <code class="inl">systemctl restart sshd</code>. Перед запуском — снапшот ВМ в Proxmox; фильтрацию на роутерах и на BR-FW надёжнее выполнять построчно вручную, а не скриптом целиком.</p>
+    <p class="desc"><b>Что в скрипте опасно.</b> Три вещи нельзя «нажать и забыть»: (1) <code class="inl">systemctl restart sshd</code> в скриптах HQ-SRV и BR-SRV — если в sshd_config опечатка, доступ по SSH пропадёт, а скрипт продолжит работать без тебя; (2) <code class="inl">rm -rf /etc/net/ifaces/&lt;интерфейс&gt;</code> перед пересозданием конфигурации — на мгновение снимается адрес, и если ты работаешь по SSH с этим же узлом, соединение рвётся; (3) блоки <code class="inl">cat &gt; файл &lt;&lt;'DXEOF'</code> <b>перезаписывают файл целиком</b>, а не дополняют — так сделано намеренно (dhcpd.conf, exports, named.conf, jail.conf, compose.yaml), но потеряешь всё, что туда добавлял руками. Два опасных шага генератор выносит в комментарии и не выполняет: развёртывание Samba DC (по КИМ 2027 он уже стоит, а <code class="inl">rm -rf /var/lib/samba</code> стёр бы домен) и <code class="inl">update-kernel &amp;&amp; reboot</code> из Кибер Бэкапа (перезагрузил бы ВМ посреди скрипта). Перед запуском на любом узле — снапшот ВМ в Proxmox.</p>
     <div class="code"><pre id="scriptOut"></pre></div>
   </details>
 

@@ -656,6 +656,7 @@ window.DX_TASKS.push(
     steps: [
       {
         dev: 'BR-SRV', text: 'Вариант Б, если DC нет: снять конфликты и очистить базы',
+        manual: true, manualReason: 'DC по КИМ 2027 уже развёрнут. Эти команды стирают базы Samba — запускать только если samba-tool domain info отвечает ошибкой',
         cmd: `apt-get update && apt-get install -y task-samba-dc
 for service in smb nmb krb5kdc slapd bind; do
   systemctl disable $service 2>/dev/null; systemctl stop $service 2>/dev/null
@@ -667,6 +668,7 @@ mkdir -p /var/lib/samba/sysvol`
       },
       {
         dev: 'BR-SRV', text: 'Вариант Б: интерактивное развёртывание домена',
+        manual: true, manualReason: 'samba-tool domain provision интерактивен и необратим без очистки баз',
         cmd: `samba-tool domain provision
 # на вопросы жми Enter, кроме пароля администратора:
 # Administrator password: {{PASS}}
@@ -1454,6 +1456,7 @@ ls -l /etc/ansible/*.yml`
     steps: [
       {
         dev: 'HQ-SRV', text: 'Подготовка ядра (делается первым и с перезагрузкой)',
+        manual: true, manualReason: 'update-kernel && reboot перезагрузит ВМ прямо посреди скрипта — выполни этот шаг отдельно',
         cmd: `uname -r
 update-kernel && reboot
 # после перезагрузки:

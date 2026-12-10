@@ -665,6 +665,13 @@
         (task.steps || []).forEach(function (step) {
           if (!appliesTo(step, task, device)) return;
           if (isFw(step.dev)) return;
+          if (step.manual) {
+            var raw = step.cmd;
+            var text = typeof raw === 'string' ? raw : (raw && (netMethod === 'alt' ? raw.alt : raw.nm));
+            head.push('# [НАМЕРЕННО НЕ ВЫПОЛНЯЕТСЯ] ' + (step.manualReason || 'опасный шаг'));
+            String(text || '').split('\n').forEach(function (l) { if (l.trim()) head.push('#   ' + l.trim()); });
+            return;
+          }
           var c = step.cmd;
           var raws = [];
           if (typeof c === 'string') raws.push(c);

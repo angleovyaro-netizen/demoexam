@@ -66,7 +66,7 @@
       <button type="button" id="btnScriptDl">Скачать .sh</button>
     </div>
     <p class="desc" id="scriptInfo"></p>
-    <p class="desc"><b>Осторожно:</b> в скрипт попадают <code class="inl">iptables -P INPUT DROP</code> и <code class="inl">systemctl restart sshd</code>. Сначала снапшот ВМ; фильтрацию на роутерах и BR-FW лучше выполнять построчно вручную.</p>
+    <p class="desc"><b>Опасно:</b> в скриптах серверов есть <code class="inl">systemctl restart sshd</code>, в адресации — <code class="inl">rm -rf /etc/net/ifaces/&lt;интерфейс&gt;</code> (обрывает SSH на этом же узле), а блоки <code class="inl">cat &gt; файл &lt;&lt;'DXEOF'</code> перезаписывают конфиги целиком. Развёртывание Samba DC и <code class="inl">update-kernel &amp;&amp; reboot</code> в скрипт не попадают — они вынесены в комментарии. Перед запуском — снапшот ВМ.</p>
     <div class="code"><pre id="scriptOut"></pre></div>
   </details>
 
