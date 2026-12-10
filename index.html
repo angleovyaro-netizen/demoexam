@@ -29,6 +29,7 @@
     <div class="links">
       <a href="index.html" class="on">С пояснениями</a>
       <a href="short.html">Без пояснений — только команды</a>
+      <a href="help.html">Как пользоваться</a>
       <span class="btn" data-net="alt">Сеть: /etc/net/ifaces</span>
       <span class="btn" data-net="nm">Сеть: nmcli</span>
       <span class="btn" data-fw="on">BR-FW: есть в стенде</span>
@@ -36,6 +37,22 @@
     </div>
     <div class="sub" id="fwHint" style="margin-top:8px"></div>
   </div>
+
+  <div class="panel" id="firstVisit">
+    <b>Первый раз здесь?</b> Прочитай <a href="help.html">обучалку</a> — 10 минут: как заполнить «Мой вариант», как устроена карточка задания, как перенести и запустить скрипт на узел и в каком порядке идти по машинам.
+    <button type="button" id="fvClose" style="float:right;border:1px solid var(--line);background:#f6f8fd;border-radius:5px;padding:3px 10px;cursor:pointer;font-size:.85em">Больше не показывать</button>
+    <div style="clear:both"></div>
+  </div>
+  <script>
+  (function () {
+    var el = document.getElementById('firstVisit');
+    try { if (localStorage.getItem('demoexam.helpSeen')) el.style.display = 'none'; } catch (e) {}
+    document.getElementById('fvClose').addEventListener('click', function () {
+      el.style.display = 'none';
+      try { localStorage.setItem('demoexam.helpSeen', '1'); } catch (e) {}
+    });
+  })();
+  </script>
 
   <div class="toolbar">
     <input type="search" id="searchInput" placeholder="Поиск: VLAN, OSPF, GRE, dhcpd, samba-tool, BR-FW, atop, fail2ban, файрвол, любой фрагмент команды…">
